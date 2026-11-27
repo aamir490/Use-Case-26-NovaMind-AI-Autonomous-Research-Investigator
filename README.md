@@ -12,7 +12,9 @@
 
 [![GitHub](https://img.shields.io/badge/GitHub-aamir490-181717?style=for-the-badge&logo=github&logoColor=white)](https://github.com/aamir490)
 [![LinkedIn](https://img.shields.io/badge/LinkedIn-Aamir%20Imran-0A66C2?style=for-the-badge&logo=linkedin&logoColor=white)](https://www.linkedin.com/in/aamir-imran)
-[![Live Demo](https://img.shields.io/badge/Live%20Demo-NovaMind%20AI-7C3AED?style=for-the-badge&logo=amazonwebservices&logoColor=white)](https://d1m6en16q5ajat.cloudfront.net)
+![AWS Deployment](https://img.shields.io/badge/AWS%20Deployment-Validated-15803D?style=for-the-badge&logo=amazonwebservices&logoColor=white)
+![Infrastructure](https://img.shields.io/badge/Infrastructure-Decommissioned-64748B?style=for-the-badge)
+![Recovery](https://img.shields.io/badge/Recovery%20Assets-Preserved-2563EB?style=for-the-badge)
 
 ![AWS](https://img.shields.io/badge/AWS-Cloud-232F3E?style=flat-square&logo=amazonwebservices&logoColor=white)
 ![Bedrock](https://img.shields.io/badge/Amazon%20Bedrock-Nova%202%20Lite-7C3AED?style=flat-square)
@@ -34,9 +36,28 @@
 ![API](https://img.shields.io/badge/API-19%20routes-2563EB?style=flat-square)
 ![Runtime](https://img.shields.io/badge/AgentCore-v3%20verified-15803D?style=flat-square)
 
-[Live application](https://d1m6en16q5ajat.cloudfront.net) · [GitHub repository](https://github.com/aamir490/Use-Case-26-NovaMind-AI-Autonomous-Research-Investigator) · [Architecture](#1-aws-architecture) · [Application gallery](#2-application-showcase) · [AWS gallery](#3-aws-deployment-showcase) · [Technical details](#4-project-overview) · [PDF validation](#end-to-end-pdf-extraction--rag-validation)
+[Deployment status](#deployment-status) · [GitHub repository](https://github.com/aamir490/Use-Case-26-NovaMind-AI-Autonomous-Research-Investigator) · [Architecture](#1-aws-architecture) · [Application gallery](#2-application-showcase) · [AWS gallery](#3-aws-deployment-showcase) · [Technical details](#4-project-overview) · [PDF validation](#end-to-end-pdf-extraction--rag-validation)
 
 </div>
+
+---
+
+## Deployment status
+
+**Successfully deployed and validated on AWS; currently offline by design.**
+
+On 27 November 2026, the development/portfolio environment was intentionally decommissioned after successful testing to avoid unnecessary ongoing cloud costs.
+
+| Milestone | Result |
+| --- | --- |
+| AWS deployment | Six CloudFormation stacks successfully deployed |
+| Infrastructure verification | 79/79 checks passed (pre-teardown audit) |
+| Searchable PDF and RAG validation | 6/6 fixture-based scenarios passed |
+| Controlled teardown | All six stacks and identified residual project resources removed |
+| Recovery assets | Source, templates, verified Lambda packages, AgentCore image, private configuration and application data backups preserved |
+| Live demonstration | Offline; screenshots and validation evidence below document the previous deployment |
+
+Future redeployment is supported by the preserved recovery assets and requires new resource identifiers, configuration updates and validation. A full recovery deployment has not yet been tested. Private recovery files are not published in this repository.
 
 ---
 
@@ -51,7 +72,7 @@
 
 ![NovaMind AI technical architecture](docs/architecture/NovaMind-Technical-Architecture.png)
 
-CloudFormation manages six deployed stacks. The browser receives the static UI from CloudFront, signs in with Cognito, and sends protected requests to API Gateway. AgentCore runs the Strands agent, while Bedrock provides model inference and Knowledge Base retrieval. The indexing worker submits documents to the Knowledge Base, which handles embedding generation and vector indexing.
+In the validated deployment, CloudFormation managed six stacks. In this architecture, the browser receives the static UI from CloudFront, signs in with Cognito, and sends protected requests to API Gateway. AgentCore runs the Strands agent, while Bedrock provides model inference and Knowledge Base retrieval. The indexing worker submits documents to the Knowledge Base, which handles embedding generation and vector indexing.
 
 </details>
 
@@ -59,7 +80,7 @@ CloudFormation manages six deployed stacks. The browser receives the static UI f
 
 ## 2. Application showcase
 
-The final application includes a branded landing page, secure user and admin workspaces, private document management, evidence-grounded research and measured monitoring. Research examples use fictional test fixtures; the landing-page animation illustrates the workflow, not a live execution trace.
+The screenshots below were captured before teardown. The final application includes a branded landing page, secure user and admin workspaces, private document management, evidence-grounded research and measured monitoring. Research examples use fictional test fixtures; the landing-page animation illustrates the workflow, not a live execution trace.
 
 ### Branded landing page
 
@@ -174,7 +195,7 @@ These are earlier development and validation captures, not all final-release scr
 
 ## 3. AWS deployment showcase
 
-All 17 AWS console screenshots are included below. They demonstrate deployed resources and selected settings, not certification or load-test results. Sensitive identifiers are masked in the portfolio copies.
+All 17 AWS console screenshots are included below. They document the previous deployment and selected settings, not currently active resources, certification or load-test results. Sensitive identifiers are masked in the portfolio copies.
 
 ### Bedrock AgentCore runtime — DEFAULT endpoint version 3
 
@@ -347,7 +368,7 @@ Deployment practices demonstrated in this project include:
 - Conditional S3 uploads, CloudFront invalidation and live checksum verification.
 - Before/after snapshots to verify preservation of documents and selected backend configurations.
 
-The deployed environment is a development/portfolio environment. Environment-specific provisioning instructions and configuration examples should be added only after the repository has been reviewed and sanitized. A fresh deployment has not been verified from this README alone.
+The validated environment was a development/portfolio environment and is now offline. Deployment templates, private configuration and recovery artifacts have been preserved. A fresh deployment has not been verified from this README alone, and a complete restoration has not yet been tested.
 
 ## 9. Demo questions
 
@@ -450,6 +471,7 @@ Question: What is the maximum supported concurrent-user capacity, November AWS b
 - Implemented document ownership and lifecycle authorization at application and retrieval boundaries.
 - Developed a measured observability interface for an agentic application.
 - Used infrastructure as code, versioned deployments and evidence-based release checks.
+- Preserved recovery assets and completed a controlled AWS teardown to reduce ongoing cloud costs.
 - Diagnosed and corrected a document-scoping issue and a Chart.js resizing issue through targeted tests.
 
 ## 11. Known limitations and future work
