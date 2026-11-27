@@ -4,7 +4,7 @@
 
 ### AWS-Powered Autonomous Research Investigator
 
-**First-person interview answers • 50 main questions • 50 follow-ups • Architecture • Agentic AI • RAG • LLMOps**
+**First-person interview answers • 60 main questions • 60 follow-ups • Architecture • Agentic AI • RAG • LLMOps**
 
 Built By Aamir | [Project README](README.md) | [How the application works](HOW_NOVAMIND_AI_WORKS.md)
 
@@ -18,6 +18,8 @@ Built By Aamir | [Project README](README.md) | [How the application works](HOW_N
 
 - [1. Opening project introductions](#1-opening-project-introductions)
 - [2. Architecture and full request flow](#2-architecture-and-full-request-flow)
+  - [Architecture interview questions A01–A10](#21-architecture-interview-questions--a01a10)
+  - [Architecture rapid-revision map](#22-architecture-rapid-revision-map)
 - [3. Interview Q01–Q06 — Business problem and ownership](#3-business-problem-and-ownership)
 - [4. Interview Q07–Q16 — Bedrock, Strands and AgentCore](#4-bedrock-strands-and-agentcore)
 - [5. Interview Q17–Q26 — RAG and document processing](#5-rag-and-document-processing)
@@ -124,6 +126,174 @@ Upload -> API validation -> S3 source + DynamoDB lifecycle
 ```
 
 **Most important distinction:** Bedrock is the model/managed KB service, Strands is the agent framework, and AgentCore is the runtime hosting layer. The model does not control IAM permissions or decide which users may access which documents. That is enforced by application code.
+
+### 2.1 Architecture interview questions — A01–A10
+
+These additional questions are intended for a technical panel or a whiteboard interview. The original Q01–Q50 remain unchanged. Start with A01, then use the remaining questions when the interviewer asks you to explain a specific flow or design decision. All answers describe the previously validated portfolio deployment; the infrastructure is currently offline.
+
+#### A01. Explain the architecture of your project.
+
+**My answer — approximately one minute:**
+
+> I designed NovaMind AI as a serverless, document-grounded research application on AWS. I divided it into six logical layers: frontend, authentication, application backend, document ingestion, agentic RAG and observability. CloudFront serves my static frontend from a private S3 bucket, and Cognito manages user sign-in. API Gateway validates JWTs and forwards requests to my Python Lambda backend, which checks membership and document permissions using DynamoDB.
+>
+> For document processing, S3 stores the files, and EventBridge Scheduler triggers an indexing Lambda. Bedrock Knowledge Bases generates Titan embeddings and indexes them in S3 Vectors. For research, the application Lambda invokes AgentCore Runtime, which hosts my Strands agent. The agent retrieves authorized evidence and uses Nova 2 Lite on Bedrock to generate a cited answer. A separate admin dashboard displays CloudWatch-backed metrics. I deployed these components through six CloudFormation stacks and validated the architecture before decommissioning it for cost optimization.
+
+**My answer — detailed whiteboard explanation (approximately three to four minutes):**
+
+> I usually explain my architecture through two main data flows: document ingestion and research execution. Before either flow, there is a common frontend and identity layer.
+>
+> First, I used HTML, CSS and JavaScript for the frontend. The static application was stored in a private S3 bucket and delivered over HTTPS through CloudFront using Origin Access Control. I separated the document storage bucket from the frontend bucket so serving the website did not mean exposing private documents.
+>
+> Second, I integrated Amazon Cognito using Authorization Code Flow with PKCE. After authentication, the browser sends a bearer access token to an API Gateway HTTP API. The JWT authorizer validates the token, and my application Lambda, built with Python and FastAPI, resolves the user's membership and required permissions. A User or Admin button in the browser cannot grant privileges; authorization is checked by the backend.
+>
+> Third, for ingestion, the application validates the upload, stores document content in S3 and maintains authoritative ownership and lifecycle records in DynamoDB. I separated indexing from the interactive API because embedding generation is asynchronous. EventBridge Scheduler invokes the indexing Lambda, which processes eligible documents, prepares the approved immutable source and metadata, and submits the document to Bedrock Knowledge Bases. The Knowledge Base handles parsing, chunking and embedding generation using Titan Text Embeddings V2. The resulting 1024-dimensional vectors are indexed in Amazon S3 Vectors using cosine distance. The worker checks ingestion progress and updates the lifecycle state so the frontend can display whether the document is ready for research.
+>
+> Fourth, when a user submits a research question, the application backend verifies the user's permission and invokes my AgentCore Runtime using its IAM execution role. AgentCore runs my containerized Strands application, deployed from an ARM64 Docker image in ECR. The runtime resolves trusted membership again. Strands manages the model-and-tool interaction. The retrieval tool searches the Knowledge Base using trusted tenant, owner and eligible document scope. If the user names a document, the backend resolves the authorized document IDs before retrieval. The model can propose search text, but it cannot choose a different identity or expand the permitted document scope.
+>
+> Fifth, Nova 2 Lite on Amazon Bedrock synthesizes the answer using the retrieved passages. The agent returns a structured result containing the answer and supporting evidence and citations, which travels back through the application Lambda and API Gateway to the browser. Bedrock is responsible for model inference, Strands coordinates the agent and tool calls, and AgentCore hosts the execution environment. These are three different responsibilities.
+>
+> Finally, I built a protected Admin dashboard using CloudWatch-backed monitoring APIs and Chart.js to observe request outcomes, latency, model metrics, retrieval outcomes and dependency health. I defined six CloudFormation stacks and validated the deployment through selected infrastructure checks and synthetic PDF tests. I also backed up the deployment artifacts and data before tearing down AWS resources to reduce costs. This was a validated portfolio deployment, not a production-scale load-tested system.
+
+**Follow-up — Why did you divide the architecture into layers?**
+
+> I wanted each component to have a clear responsibility. Identity, application authorization, background ingestion, agent execution and operational monitoring have different lifecycles and permissions. Separating them makes troubleshooting and controlled deployment easier. The tradeoff is more integration points and dependency management, which I addressed with infrastructure templates, versioned artifacts and verification checks.
+
+**Whiteboard memory aid:** Frontend → Identity → API → Ingestion / Research → Evidence → Monitoring. Draw ingestion and research as separate paths; do not draw Cognito as a proxy forwarding API requests or ECR as an inference server.
+
+#### A02. Draw the end-to-end architecture and explain the two data flows.
+
+**My answer:**
+
+> I draw the browser at the top. It downloads the frontend through CloudFront, signs in with Cognito and sends authenticated requests to API Gateway. The application Lambda checks DynamoDB membership and permissions. I then draw two branches. The first is document ingestion: the original document goes into S3, lifecycle state goes into DynamoDB, and the scheduled indexer submits eligible content to the Knowledge Base. The second is research: the backend invokes AgentCore, Strands uses the authorized retrieval tool and Nova 2 Lite generates a cited response. I draw CloudWatch and the Admin monitoring API separately because monitoring is not part of the model's retrieval tool.
+
+```mermaid
+flowchart TD
+    U["User or Admin browser"] --> CF["CloudFront"]
+    CF -->|OAC| FS["Private frontend S3"]
+    U <-->|"Authorization Code + PKCE"| C["Cognito"]
+    U -->|"Bearer JWT"| API["API Gateway HTTP API"]
+    API --> APP["Application Lambda / FastAPI"]
+    APP --> DB["DynamoDB membership and lifecycle"]
+    APP --> S3["Private document S3"]
+    APP -->|"IAM invocation"| AC["AgentCore Runtime"]
+    AC --> DB
+    AC --> ST["Strands agent"]
+    ST <-->|"Model interaction"| FM["Bedrock Nova 2 Lite"]
+    ST <-->|"Scoped retrieval tool"| KB["Bedrock Knowledge Base"]
+    SCH["EventBridge Scheduler"] --> IDX["Indexer Lambda"]
+    IDX --> DB
+    IDX --> S3
+    IDX -->|"Direct ingestion"| KB
+    KB --> EMB["Titan Text Embeddings V2"]
+    KB <-->|"Index and search"| VEC["S3 Vectors"]
+    APP --> CW["CloudWatch monitoring APIs"]
+    APP -->|"Answer, evidence, citations"| U
+```
+
+*Diagram scope:* This is a logical teaching diagram, not an exact network, IAM or telemetry topology. The response reaches the browser through API Gateway; the final arrow is abbreviated. ECR stores the deployed runtime image rather than handling research requests.
+
+**Follow-up — Is document indexing triggered by every research request?**
+
+> No. Indexing prepares the searchable corpus before research. The research path uses the existing index, so I do not reprocess all PDFs each time a user asks a question. Query-time retrieval and model synthesis still consume time and resources.
+
+#### A03. What happens when a user uploads a PDF, from start to finish?
+
+**My answer:**
+
+> The user first signs in and opens the Documents workspace. The upload API checks the authenticated membership and validates the document request. The file is stored in private S3, while DynamoDB tracks its owner, tenant and lifecycle state. The scheduled indexing Lambda processes eligible records, prepares the immutable source and trusted metadata, and submits it to the Bedrock Knowledge Base. Bedrock handles supported content parsing, chunking and Titan embedding generation. The vectors are indexed in S3 Vectors. The worker checks the ingestion outcome and advances the lifecycle state, and the frontend can query that state. Only eligible documents should be available for research. I tested searchable PDFs, including tables, but did not validate scanned PDF OCR.
+
+**Follow-up — What happens if upload succeeds but ingestion fails?**
+
+> I treat storage and indexing as separate outcomes. A stored file is not automatically ready for research. The lifecycle state needs to reflect incomplete or failed ingestion, and I would inspect the worker logs and state before retrying. The exact retry behavior depends on the implemented worker configuration; I would not claim a guaranteed retry count without inspecting it.
+
+#### A04. What happens when the user clicks Start research?
+
+**My answer:**
+
+> The browser submits the question with its bearer token to API Gateway. The application Lambda resolves the authorized membership and calls the configured AgentCore Runtime with a structured request and trusted identity context. AgentCore executes my Strands application, which checks membership again and resolves any explicitly named documents. The agent interacts with Nova 2 Lite, and the permitted retrieval tool sends a query to the Knowledge Base with backend-controlled filters. Returned passages are checked for authorization and registered as evidence. The agent synthesizes its response and the runtime returns a structured result through the Lambda bridge. The frontend renders the report, evidence and source citations. If the runtime or requested scope fails, the application should fail without silently expanding the retrieval boundary.
+
+**Follow-up — Can the agent search all documents just because the model asks to?**
+
+> No. The model may generate a search query, but the trusted access scope is captured by the application. I explicitly designed that boundary so the model cannot choose another user's identity or override authorized document IDs.
+
+#### A05. Where exactly do Bedrock, AgentCore and Strands fit in the architecture?
+
+**My answer:**
+
+> I use Bedrock for managed foundation-model inference and Knowledge Base services. Nova 2 Lite generates language and participates in tool selection, while Titan Text Embeddings V2 supports semantic retrieval. Strands is the Python framework that defines and runs my research agent, including its instructions, permitted retrieval tool and model interaction. AgentCore Runtime hosts that Strands code as a containerized application. The application Lambda invokes the runtime; it does not host a GPU inference server. ECR stores the ARM64 agent image. The runtime is where my orchestration code runs, while the actual foundation model is consumed through Bedrock.
+
+**Follow-up — Could you remove AgentCore or Strands and still build a RAG application?**
+
+> Yes. A fixed RAG pipeline could retrieve documents and call a model directly from Lambda or another compute service. AgentCore and Strands were deliberate choices for this project to separate managed agent execution from the public API and to implement a tool-enabled agent loop. I would compare complexity, latency, cost and maintainability before choosing an alternative for a new workload.
+
+#### A06. Explain your data storage architecture. Why three different storage services?
+
+**My answer:**
+
+> I used ordinary S3 for original documents and prepared content, DynamoDB for authoritative membership and document lifecycle records, and S3 Vectors for semantic retrieval. These are not interchangeable. S3 is object storage; DynamoDB answers business questions such as who owns a document and whether it is eligible for research; S3 Vectors indexes numerical embeddings and associated retrieval metadata. The Knowledge Base coordinates the embedding and vector retrieval integration. I also kept frontend assets in a separate private S3 bucket. This design means I can store files durably without asking the vector index to act as my authorization database.
+
+**Follow-up — What if a vector remains after a document is deleted?**
+
+> The document should first lose retrieval eligibility. The cleanup workflow then removes the relevant sources and indexed content and verifies retrieval absence before marking deletion complete. Access checks on lifecycle and returned evidence provide another boundary while cleanup is pending. I would not rely only on deleting the original S3 object.
+
+#### A07. Explain the security architecture from login to document retrieval.
+
+**My answer:**
+
+> I use several separate controls. CloudFront with OAC protects direct access to the private frontend origin. Cognito handles user authentication with Authorization Code Flow and PKCE. API Gateway validates JWTs, while the application backend resolves membership and permissions using trusted identity rather than a user-supplied role. IAM roles restrict AWS service-to-service calls. AgentCore resolves membership again, and my retrieval tool applies backend-controlled tenant, owner and document eligibility filters. Returned evidence is checked against authorized scope. The document bucket is private and encrypted, and admin monitoring does not automatically grant access to all documents.
+
+**Follow-up — Does an Admin role or a valid access token grant unrestricted access to the Knowledge Base?**
+
+> No. Authentication is not blanket authorization. Admin monitoring and private document access are separate permissions, and the model is not an authority for deciding either. I would validate cross-tenant and revoked-document behavior with additional negative tests before a commercial rollout.
+
+#### A08. Explain the LLMOps and monitoring architecture.
+
+**My answer:**
+
+> I built an Admin workspace that calls protected monitoring endpoints, separate from user research requests. The application backend exposes measured operational information backed by CloudWatch, and the frontend renders it with Chart.js. The six implemented views cover overall research outcomes, AgentCore, LLM analytics, API and Lambda, RAG and infrastructure. I can inspect latency, successful and failed requests, model invocations and token metrics where available, retrieval outcomes and dependency health. This helped me validate and troubleshoot the deployment. Some Bedrock model metrics are not exclusively NovaMind metrics, and native tracing, alarms and cost views were not fully validated.
+
+**Follow-up — How would you investigate a slow research request?**
+
+> I would start with the time window, request outcome and end-to-end latency. Then I would inspect available API/Lambda, runtime, retrieval and Bedrock measurements and correlate relevant logs or correlation IDs where available. I would separate retrieval delay from model inference and API overhead. I would not assume the foundation model caused the issue without evidence, and I would add verified distributed tracing if the existing measurements were insufficient.
+
+#### A09. Explain the AWS deployment architecture and stack dependencies.
+
+**My answer:**
+
+> I deployed six CloudFormation stacks: prerequisites, Knowledge Base, AgentCore, application, document indexer and frontend. The prerequisites provide core identity and storage resources. The Knowledge Base stack defines the retrieval infrastructure. AgentCore uses the packaged ECR image, while the application and indexing Lambda functions use versioned ZIP artifacts. The frontend stack provides static delivery through CloudFront and private S3. I deployed dependent components after their required resources were available and verified changes through stack status, runtime readiness, checksums and functional tests. During teardown, the application stack had to be removed before prerequisites because it imported the document bucket export. Retained resources required separate cleanup.
+
+**Follow-up — How would you redeploy this system if all AWS resources were deleted?**
+
+> I preserved the templates, stack configurations, exact deployed Lambda packages, the final agent Docker image, source code, application data and a private recovery guide. I would recreate the artifact storage and registry, restore or rebuild packages, deploy stacks in dependency order, update generated endpoints and identifiers, recreate users and reconcile ownership, restore needed documents and regenerate embeddings. A full restoration has not yet been rehearsed, so I would validate the new deployment before claiming recovery success.
+
+#### A10. What are the bottlenecks and tradeoffs in your architecture, and how would you improve it?
+
+**My answer:**
+
+> The main tradeoff is that managed services reduce infrastructure operations but add service boundaries, permissions and integration dependencies. A research request crosses the public API, agent runtime, retrieval service and foundation model, so end-to-end latency depends on more than inference. Scheduled ingestion also means a newly uploaded document may not be searchable immediately. Broad queries sometimes returned irrelevant authorized evidence, so I implemented named-document scoping but still want to improve relevance. For an enterprise rollout, I would measure realistic load, set latency and quality objectives, evaluate queue-based ingestion, test retry and concurrency behavior, improve citation support and evidence deduplication, and verify alarms, distributed tracing and recovery. I would keep the authorization boundary independent of the model throughout these changes.
+
+**Follow-up — If the interviewer asks whether this is production-ready, what should you say?**
+
+> I would say it is a successfully deployed and functionally validated portfolio implementation with production-oriented architectural decisions. I passed 79 selected infrastructure checks and six ATLAS fixture scenarios, but I did not establish a production SLA, maximum concurrency, universal RAG accuracy, formal compliance or complete disaster recovery readiness. Those require further validation.
+
+### 2.2 Architecture rapid-revision map
+
+| Question to remember | Short answer to recall |
+|---|---|
+| Where does the user log in? | Cognito; the browser exchanges an authorization code using PKCE. |
+| Who delivers the frontend? | CloudFront and private S3 with OAC. |
+| Who validates API tokens? | API Gateway JWT authorizer; application code checks membership and permissions. |
+| Who stores files and state? | S3 stores bytes; DynamoDB stores authoritative identity and lifecycle records. |
+| Who starts indexing? | EventBridge Scheduler invokes the indexing Lambda. |
+| Who generates embeddings? | Bedrock Knowledge Bases using Titan Text Embeddings V2. |
+| Who stores and searches vectors? | Amazon S3 Vectors through the Knowledge Base integration. |
+| Who runs the agent? | AgentCore Runtime hosts the Strands application. |
+| Who generates the answer? | Nova 2 Lite on Bedrock, orchestrated by Strands. |
+| Who decides access scope? | Trusted application/runtime authorization and retrieval code, not the model. |
+| Who monitors the application? | Protected monitoring APIs, CloudWatch and the admin Chart.js dashboard. |
+| Who manages AWS infrastructure? | Six CloudFormation stacks, with external ZIP and container artifacts. |
+
 
 ---
 
@@ -662,6 +832,10 @@ If the interviewer asks which code is actually yours, open the source instead of
 **Interviewer:** Introduce your project in one minute.
 
 **You:** Use section 1.2. Start with the business problem, then explain the data and AI flows, then state the validation outcome.
+
+**Interviewer:** Explain the architecture of your project.
+
+**You:** Use A01 for the one-minute or detailed whiteboard explanation, then A02 to draw the two data flows.
 
 **Interviewer:** Why do you need both AgentCore and Strands? Can't you just call Bedrock directly?
 
