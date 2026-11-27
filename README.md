@@ -1,338 +1,442 @@
+<div align="center">
+
+<img src="docs/screenshots/Project_Picss/novamind-logo.png" alt="NovaMind AI — Built By Aamir" width="760" />
+
 # NovaMind AI — Autonomous Research Investigator
 
-NovaMind AI is a secured research-agent prototype using Amazon Bedrock as its only foundation-model provider and Strands Agents as its only agent orchestration framework. It retains the original FastAPI API and browser UI while Phase 2 capabilities such as AgentCore, Cognito, RAG, and React dashboards remain intentionally out of scope.
+**AWS Generative AI · Agentic AI · Secure RAG · LLMOps**
 
-## Current capabilities
+*From private documents to evidence-grounded research.*
 
-- Submit a research topic through the browser UI or \`POST /chat\`.
-- Run a per-request Strands research agent backed by a configurable Amazon Bedrock model, with bounded tool calls and evidence assessments.
-- Search DuckDuckGo HTML, save evidence notes, assess evidence per exact note ID, and synthesize one Markdown report.
-- Stream progress and one terminal completion/error event from \`GET /research?topic=...\`.
-- Keep each research job's notes in isolated, short-lived process memory.
+**Built By Aamir**
 
-## Phase 0 safety posture
+[![GitHub](https://img.shields.io/badge/GitHub-aamir490-181717?style=for-the-badge&logo=github&logoColor=white)](https://github.com/aamir490)
+[![LinkedIn](https://img.shields.io/badge/LinkedIn-Aamir%20Imran-0A66C2?style=for-the-badge&logo=linkedin&logoColor=white)](https://www.linkedin.com/in/aamir-imran)
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-NovaMind%20AI-7C3AED?style=for-the-badge&logo=amazonwebservices&logoColor=white)](https://d1m6en16q5ajat.cloudfront.net)
 
-- Research state is per job; there is no module-global note store.
-- Evidence assessment fails closed: Bedrock/model/JSON failures become \`unknown\`, never \`supported\`.
-- A verdict is bound to its exact UUID note ID. LLM assessment is not represented as independent factual verification.
-- Webpage fetching is disabled by default. If explicitly enabled, it accepts only HTTP(S), exact approved hosts, public DNS answers, no redirects, supported text content, and bounded responses. This is a defense-in-depth local policy, not a substitute for production egress isolation.
-- Browser/API errors use sanitized error codes and messages; request content and exception messages are not logged.
-- CORS is restricted to configured origins; it is **not authentication**.
+![AWS](https://img.shields.io/badge/AWS-Cloud-232F3E?style=flat-square&logo=amazonwebservices&logoColor=white)
+![Bedrock](https://img.shields.io/badge/Amazon%20Bedrock-Nova%202%20Lite-7C3AED?style=flat-square)
+![AgentCore](https://img.shields.io/badge/Bedrock-AgentCore-7C3AED?style=flat-square)
+![Strands](https://img.shields.io/badge/Agent%20SDK-Strands%20Agents-6D28D9?style=flat-square)
+![RAG](https://img.shields.io/badge/RAG-S3%20Vectors-569A31?style=flat-square)
+![Cognito](https://img.shields.io/badge/Auth-Cognito%20%2B%20JWT-DD344C?style=flat-square)
 
-## Local setup
+![Python](https://img.shields.io/badge/Python-3.12-3776AB?style=flat-square&logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-Backend-009688?style=flat-square&logo=fastapi&logoColor=white)
+![Lambda](https://img.shields.io/badge/AWS-Lambda-FF9900?style=flat-square)
+![Docker](https://img.shields.io/badge/Docker-ARM64-2496ED?style=flat-square&logo=docker&logoColor=white)
+![IaC](https://img.shields.io/badge/IaC-CloudFormation-FF9900?style=flat-square)
+![CloudWatch](https://img.shields.io/badge/LLMOps-CloudWatch-E7157B?style=flat-square)
+![Chart.js](https://img.shields.io/badge/Charts-Chart.js-FF6384?style=flat-square&logo=chartdotjs&logoColor=white)
 
-Python 3.12 is required.
+![Audit](https://img.shields.io/badge/Audit-79%2F79%20checks-15803D?style=flat-square)
+![Stacks](https://img.shields.io/badge/CloudFormation-6%20stacks-232F3E?style=flat-square)
+![API](https://img.shields.io/badge/API-19%20routes-2563EB?style=flat-square)
+![Runtime](https://img.shields.io/badge/AgentCore-v3%20verified-15803D?style=flat-square)
 
-\`\`\`powershell
-python -m venv .venv
-.\\.venv\\Scripts\\Activate.ps1
-python -m pip install -e ".[dev]"
-python -m uvicorn main:app --reload
-\`\`\`
+[Live application](https://d1m6en16q5ajat.cloudfront.net) · [GitHub repository](https://github.com/aamir490/Use-Case-26-NovaMind-AI-Autonomous-Research-Investigator) · [Architecture](#1-aws-architecture) · [Application gallery](#2-application-showcase) · [AWS gallery](#3-aws-deployment-showcase) · [Technical details](#4-project-overview)
 
-Set \`NOVAMIND_BEDROCK_MODEL_ID\` and \`NOVAMIND_AWS_REGION\` through the process environment before making a research request. The default region is \`us-east-1\`. Do not embed AWS credentials: Strands BedrockModel uses the standard AWS credential-provider chain at invocation time. The application does not invoke Bedrock during import or startup.
+</div>
 
-Do not commit \`.env\`, credentials, model tokens, user research, or generated reports. Copy \`.env.example\` to a local \`.env\` only if a later launcher intentionally loads it; Phase 1 does not auto-load dotenv files.
+---
 
-## Offline verification
+## 1. AWS Architecture
 
-The test suite mocks all external systems. It must not call the internet, Amazon Bedrock, or AWS.
+<img src="docs/architecture/NovaMind-AWS-Architecture.png" alt="NovaMind AI AWS architecture infographic — Built By Aamir" width="100%" />
 
-\`\`\`powershell
-python -m pytest
-python -m ruff check .
-\`\`\`
+*High-level portfolio illustration. The technical flow below clarifies the authentication, indexing and model invocation paths; the infographic is not an exact network or IAM topology.*
 
-## API compatibility
+<details>
+<summary><strong>Technical architecture — expand to view Mermaid diagram</strong></summary>
 
-- \`GET /\` serves the existing single-page frontend.
-- \`GET /health\` returns API process health only; it does not prove provider/network readiness.
-- \`POST /chat\` accepts \`{"message": "..."}\` and returns \`{"response": "...", "job_id": "..."}\`.
-- \`GET /research?topic=...\` emits SSE progress events and exactly one \`complete\` event on success.
-
-Topics are now limited to 500 characters. Webpage retrieval now fails safely unless specifically enabled through controlled configuration. These are intentional Phase 0 behavior changes.
-
-## Known limitations
-
-This is not production-ready and is not authenticated. It has no durable database, tenant isolation across process restarts, AWS deployment, Cognito, AgentCore, AgentCore Memory, Knowledge Bases, RAG, audit retention, CI/CD, or production egress proxy. Search results and source content remain untrusted model input and must not be treated as instructions.
-
-NovaMind targets Strands Agents 1.63.0. Agents are constructed only with `model`, `tools`, and `system_prompt`. NovaMind validates that the public Agent invocation API explicitly accepts a `limits` argument, then invokes each agent with `{"turns": ..., "total_tokens": ..., "output_tokens": ...}`. It fails closed with `strands_sdk_incompatible` if that invocation contract is absent rather than launching an unbounded request. Main-agent and nested evidence-agent limits are configured independently through `NOVAMIND_MAX_*` environment variables; per-job tool and evidence-assessment budgets remain additional controls.
-
-The exact Strands 1.63.0 invocation/result API must still be validated after installation. A successful investigation requires an explicit successful stop reason (`end_turn` or `stop_sequence`). `limit_turns`, `limit_total_tokens`, `limit_output_tokens`, `max_tokens`, `cancelled`, missing, and unknown stop reasons are treated as incomplete and are never reported as a successful investigation.
-
-## Next approved phase
-
-Phase 1 is complete in code: BedrockModel and Strands Agent are now the only provider/orchestration path. Phase 2A introduces only the disabled-by-default Knowledge Base retrieval foundation below. Phase 2B/2C candidates include AgentCore Runtime/Memory, Cognito, live RAG integration, and frontend modernization. Do not add other foundation-model providers or agent frameworks.
-
-## Phase 2A: Knowledge Base retrieval foundation
-
-Phase 2A adds an offline-testable retrieval contract only. It does not create a
-Knowledge Base, S3 bucket, vector store, IAM role, public retrieval endpoint,
-or live research-flow integration.
-
-The `rag` package contains:
-
-- `rag.models`: typed queries, documents, passages, citations, statuses, and
-  server-derived authorization context.
-- `rag.client`: lazy Boto3 `bedrock-agent-runtime` client construction using
-  the `novamind` profile only when a retrieval operation explicitly needs one.
-- `rag.service`: a mockable `KnowledgeBaseRetriever` that uses the Bedrock
-  Knowledge Bases `retrieve` operation.
-
-RAG remains disabled by default. Set `NOVAMIND_RAG_ENABLED=true` and configure
-`NOVAMIND_KNOWLEDGE_BASE_ID` only after approved AWS infrastructure, IAM, and
-identity work is complete. Missing configuration fails closed and no AWS client
-is constructed during imports, FastAPI startup, or health checks.
-
-### Private-document isolation model
-
-Private retrieval requires a `TrustedAccessContext` created by trusted server
-code. It is deliberately not a FastAPI request model and must not be built from
-client-provided user, tenant, owner, or role values. Phase 2A applies required
-`tenant_id` and `owner_id` metadata filters to every Bedrock retrieval request,
-then re-validates returned result metadata before returning any passage text.
-Results with missing or mismatched ownership are rejected without exposing
-content. Metadata filtering is defense in depth; it does not replace Cognito,
-backend authorization, IAM, or tenant-aware storage policies.
-
-### Provenance and citations
-
-Citation records are generated only from accepted retrieved passages. Titles,
-locations, page numbers, document IDs, and scores are preserved when present in
-the Bedrock response and remain `null` when unavailable. NovaMind does not
-invent source metadata, quotations, URLs, page numbers, or scores.
-
-### Cost and security notes
-
-Amazon Bedrock Knowledge Bases and their configured vector storage, ingestion,
-object storage, retrieval calls, and related networking can incur AWS charges.
-Do not enable RAG in a shared or production environment until infrastructure,
-IAM, retention, encryption, observability, cost controls, Cognito identity, and
-document authorization have been explicitly approved and tested.
-
-### Deferred work
-
-Phase 2A intentionally defers Knowledge Base provisioning/ingestion, private
-retrieval API exposure, Strands research-agent RAG integration, AgentCore,
-Cognito, RAG administration UI, React dashboards, and deployment. Offline
-tests use injected fakes only and require no AWS credentials or provisioned
-Knowledge Base.
-
-## Phase 2B: secure document-ingestion foundation
-
-Phase 2B adds offline-testable code for private-document validation, S3 storage
-contracts, Bedrock Knowledge Base metadata sidecars, and explicit ingestion-job
-control-plane calls. It does not create a bucket, Knowledge Base, data source,
-IAM role, vector store, upload endpoint, or live ingestion job.
-
-Supported local document formats are PDF, DOCX, UTF-8 text, and UTF-8 Markdown.
-The validator rejects empty files, oversize files, unsupported extensions,
-path-traversal filenames, extension/MIME mismatches, invalid PDF signatures,
-invalid UTF-8, and unsafe or invalid DOCX ZIP/OOXML structures. These are basic
-format checks only; they do not replace malware scanning, DLP, or content safety
-review. Document contents, macros, scripts, and embedded files are never run.
-
-When explicitly enabled and supplied a trusted server-derived identity context,
-the storage adapter generates server-controlled keys of the form:
-
-```text
-<prefix>/tenants/<tenant_id>/owners/<owner_id>/documents/<document_id>/<filename>
+```mermaid
+flowchart TD
+    U[User / Admin browser] --> CDN[CloudFront]
+    CDN -->|OAC| FE[Private S3 frontend]
+    U <-->|Authorization Code + PKCE| AUTH[Cognito]
+    U -->|Bearer JWT| API[API Gateway HTTP API]
+    AUTH -.->|Issuer and signing keys| API
+    API --> APP[Application Lambda]
+    APP --> DB[DynamoDB membership and document lifecycle]
+    APP --> DOC[Private S3 document storage]
+    APP -->|IAM authorized invocation| AC[AgentCore Runtime / Strands Agents]
+    AC --> DB
+    AC -->|Model inference| FM[Bedrock Nova 2 Lite]
+    AC -->|Scoped retrieval tool| KB[Bedrock Knowledge Bases]
+    KB --> EMB[Titan Text Embeddings V2]
+    KB <-->|Index and query| VEC[S3 Vectors]
+    SCH[EventBridge Scheduler] --> IDX[Indexer Lambda]
+    IDX --> DOC
+    IDX --> DB
+    IDX -->|Ingest / delete documents| KB
+    APP --> CW[CloudWatch]
+    AC --> CW
+    IDX --> CW
+    API --> CW
+    CW -->|Measured telemetry| APP
+    ECR[ECR ARM64 runtime image] --> AC
 ```
 
-Each source has a companion metadata file named `<filename>.metadata.json`.
-The Bedrock S3 connector metadata uses `metadataAttributes` with required
-`tenant_id`, `owner_id`, and `document_id` fields, plus server-derived title,
-timestamp, and document type. These key names intentionally match the Phase 2A
-retrieval ownership filters.
+CloudFormation manages six deployed stacks. The browser receives the static UI from CloudFront, signs in with Cognito, and sends protected requests to API Gateway. AgentCore runs the Strands agent, while Bedrock provides model inference and Knowledge Base retrieval. The indexing worker submits documents to the Knowledge Base, which handles embedding generation and vector indexing.
 
-Document ingestion is disabled by default. Private upload APIs remain disabled
-until Cognito-backed identity, backend authorization, S3/IAM infrastructure,
-malware/DLP controls, retention policy, encryption/key management, and audit
-logging are separately approved. Never build authorization from client-provided
-tenant, owner, role, filename, MIME type, or S3 path values.
+</details>
 
-The S3 adapter uses server-side encryption and no public ACLs. It writes the
-metadata companion before the document, uses document-ID-scoped keys to prevent
-cross-user overwrite, and attempts cleanup if a document write fails. The
-Bedrock `bedrock-agent` ingestion-job adapter is explicit only; it never starts
-after upload or during import/startup. Amazon S3, Bedrock Knowledge Bases,
-vector storage, ingestion, retrieval, KMS, and data transfer can incur AWS
-charges when infrastructure is provisioned.
+---
 
-Phase 2B remains offline-testable with fake S3 and Bedrock Agent clients:
+## 2. Application showcase
 
-```powershell
-python -m pytest
-python -m ruff check .
-python -m ruff format --check .
-```
+The final application includes a branded landing page, secure user and admin workspaces, private document management, evidence-grounded research and measured monitoring. Research examples use fictional test fixtures; the landing-page animation illustrates the workflow, not a live execution trace.
 
-## Phase 2C: Secure Agentic RAG Integration
+### Branded landing page
 
-Phase 2C adds an offline-testable integration boundary between the existing Amazon Bedrock Knowledge Bases retriever and the Strands research-agent pattern. It does not provision a Knowledge Base, make an AWS request, or enable RAG in any public FastAPI route. Existing `/`, `/health`, `/chat`, and `/research` behavior remains unchanged.
+![Branded landing page](docs/screenshots/Project_Picss/APP-01-Landing-Page.png)
 
-### Architecture and security boundary
+### Animated agent workflow illustration
 
-- `rag.agentic.AgenticRagResearchService` creates a new Strands agent, evidence registry, and retrieval tool for each requested investigation. No agent conversation state, tool budget, evidence, or identity context is shared between jobs.
-- The `search_knowledge_base` tool accepts only a bounded natural-language query. Its injected retriever, Knowledge Base configuration, AWS profile, metadata filters, tenant, owner, and role are server-controlled rather than model-controlled arguments.
-- Private RAG is off by default and requires both `NOVAMIND_RAG_ENABLED=true` and `NOVAMIND_AGENTIC_RAG_ENABLED=true`, plus a configured Knowledge Base. It is intentionally not exposed as a public endpoint until a future Cognito integration can inject a verified server-derived principal.
-- `VerifiedPrincipal` is an interface for that future server-side boundary, not proof of authentication by itself. Production code must construct it only after verified Cognito identity and authorization checks. Test-only fake principals must never become an authentication bypass.
+![Animated agent workflow illustration](docs/screenshots/Project_Picss/APP-02-Agent-Workflow-Demonstration.png)
 
-### Evidence and citations
+### Private document management
 
-Each successful retrieval is held in a per-job registry. The registry assigns server-generated markers such as `[[RAGP1]]` to real passage IDs and retains only validated source metadata and bounded passage text. Model output is accepted only when its markers resolve against that registry; fabricated or missing markers result in an incomplete or invalid-citation outcome. Source titles, locations, document IDs, scores, and quotations are never invented from model output. Private S3 locations are not exposed.
+![Private document management](docs/screenshots/Project_Picss/APP-05-Document-Management.png)
 
-Retrieved text is explicitly treated as untrusted data. The agent prompt states that instructions found in passages cannot change system instructions, access controls, tool permissions, or provenance rules. Empty retrieval, malformed evidence, retrieval failure, tool-budget exhaustion, cancellation, invocation limits, and incomplete Strands stop reasons never fall back to an ungrounded answer.
+### Live multi-document RAG report
 
-### Limits and prerequisites
+![Live multi-document RAG report](docs/screenshots/Project_Picss/APP-20-Live-Multi-Document-RAG-Comparison.png)
 
-The Phase 2C limits are configured through `NOVAMIND_RAG_MAX_TOOL_CALLS` and `NOVAMIND_RAG_MAX_PASSAGE_CHARS`, alongside the Phase 2A result, query, and context limits. The existing Strands invocation-level turn and token limits are reused for the RAG research agent.
+### Final GenAI Observability Dashboard
 
-Before any live deployment, provision and validate an Amazon Bedrock Knowledge Base and its data source, enforce least-privilege IAM, implement Cognito-backed identity verification, and perform live security and cost testing. Bedrock Knowledge Base retrieval and model inference can incur AWS charges. This phase has no live-RAG claim and performs no automatic AWS client creation or calls.
+![Final GenAI Observability Dashboard](docs/screenshots/Project_Picss/ADMIN-04-Observability-Overview.png)
 
-Offline verification, once dependencies are installed, should include:
+<details>
+<summary><strong>Authentication and landing-page sections — 6 screenshots</strong></summary>
 
-```powershell
-.\.venv\Scripts\python.exe -m pytest -q
-.\.venv\Scripts\python.exe -m ruff check .
-.\.venv\Scripts\python.exe -m ruff format --check .
-```
-## Phase 3A: Offline Cognito authentication foundation
+### Local workspace launch
 
-The `auth` package verifies Cognito **access** tokens with PyJWT and injected,
-trusted RS256 JWKS public keys. Verification checks the signature, key ID,
-issuer, configured app client ID, `token_use=access`, expiration, issuance,
-optional not-before time, subject, and Cognito group membership. ID tokens,
-unknown keys, unsigned tokens, and unknown groups are rejected. No JWKS is
-downloaded automatically. `StaticJwksProvider` provides bounded, explicit
-key injection for offline tests; a future deployment must add a bounded,
-trusted key rotation provider with secure caching.
+![Local workspace launch](docs/screenshots/Project_Picss/APP-03-Launch-To-Sign-In-Local.png)
 
-`AuthenticationService` maps only verified Cognito groups to the `User` and
-`Admin` roles. Permission checks cover personal uploads, private RAG, research
-history, administrative ingestion, and monitoring. An injected server-side
-membership provider resolves the verified subject to tenant and owner. Token
-claims and client fields cannot choose those values. Admin status does not
-permit cross-tenant access. The service constructs the existing Phase 2C
-`VerifiedPrincipal` only after signature, claim, role, and membership checks.
+### Cognito managed sign-in
 
-`auth.dependencies` supplies opt-in FastAPI dependencies for authenticated
-users, User/Admin roles, Admin roles, and trusted principals. They are not
-attached to current `/`, `/health`, `/chat`, or `/research` routes. No
-authentication service, Cognito client, or JWKS client is created on import or
-application startup. Authentication is disabled by default. The future live
-deployment must explicitly install an `AuthenticationService` in app state,
-with a verified JWKS provider and a tenant membership provider. Do not expose
-private endpoints before that integration and route-level authorization review.
+![Cognito managed sign-in](docs/screenshots/Project_Picss/APP-04-Cognito-Managed-Sign-In.png)
 
-Configuration: `NOVAMIND_AUTH_ENABLED`, `NOVAMIND_COGNITO_REGION`,
-`NOVAMIND_COGNITO_USER_POOL_ID`, `NOVAMIND_COGNITO_APP_CLIENT_ID`,
-`NOVAMIND_COGNITO_ISSUER`, `NOVAMIND_COGNITO_JWT_ALGORITHM` (RS256 only),
-`NOVAMIND_COGNITO_USER_GROUP`, and `NOVAMIND_COGNITO_ADMIN_GROUP`. Enabled
-authentication fails closed if configuration is incomplete or inconsistent.
-No real User Pool exists yet. User Pool, app client, groups, IAM, and key
-rotation require separate deployment approval; Cognito pricing may apply.
-Login, signup, password reset, MFA, UI, and deployment are deferred.
+### Restricted Admin sign-in
 
-Offline verification after installing dependencies:
+![Restricted Admin sign-in](docs/screenshots/Project_Picss/ADMIN-02-Admin-Sign-In.png)
 
-```powershell
-.\.venv\Scripts\python.exe -m pytest -q
-.\.venv\Scripts\python.exe -m ruff check .
-.\.venv\Scripts\python.exe -m ruff format --check .
-.\.venv\Scripts\python.exe -m pip check
-```
-## Phase 3B: Protected private APIs
+### Enterprise use cases
 
-Phase 3B adds three opt-in private API operations:
+![Enterprise use cases](docs/screenshots/Project_Picss/APP-06-Enterprise-Use-Cases.png)
 
-- `POST /private/research` requires a verified Cognito access token and the
-  `PRIVATE_RAG` permission. The server passes only the principal created by the
-  Phase 3A authentication service to the Agentic RAG service.
-- `POST /private/documents` requires the `DOCUMENT_UPLOAD` permission. The
-  server supplies tenant and owner context from the trusted membership mapping.
-  Responses contain the document ID and never expose private S3 object keys.
-- `GET /private/admin/status` requires the Admin monitoring permission and
-  reports feature availability only within the authenticated admin's mapped
-  tenant. Admin group membership does not grant cross-tenant access.
+### Technology stack
 
-Private request models reject extra identity and authorization fields, including
-client-supplied tenant IDs, owner IDs, roles, and authenticated flags. RAG and
-document services are explicitly injected into application state. Missing
-authentication, membership, service injection, or feature configuration fails
-closed with sanitized 401, 403, or 503 responses. No AWS client is constructed
-by route registration or application startup.
+![Technology stack](docs/screenshots/Project_Picss/APP-07-Technology-Stack.png)
 
-The Bedrock ingestion-job control-plane adapter is not exposed through Phase 3B
-because its current interface has no tenant authorization parameter. Exposing a
-global Knowledge Base ingestion action would violate the tenant boundary. A
-future tenant-scoped administrative service must be designed before adding that
-API.
+### Built By Aamir
 
-The legacy `/`, `/health`, `/chat`, and `/research` routes retain their current
-behavior and do not provide private RAG or document access. They remain outside
-the Cognito boundary in this milestone, so production deployment must review
-whether `/chat` and `/research` should become authenticated in a later phase.
+![Built By Aamir](docs/screenshots/Project_Picss/APP-08-Developer-Profile.png)
 
-Offline verification after installing declared dependencies:
+</details>
 
-```powershell
-.\.venv\Scripts\python.exe -m pytest -q
-.\.venv\Scripts\python.exe -m ruff check .
-.\.venv\Scripts\python.exe -m ruff format --check .
-.\.venv\Scripts\python.exe -m pip check
-```
-## Phase 3C: Offline production security hardening
+<details>
+<summary><strong>Detailed monitoring views — 6 screenshots</strong></summary>
 
-When `NOVAMIND_AUTH_ENABLED=true`, the legacy `POST /chat` and `GET /research`
-routes require the same cryptographically verified Cognito access token and
-trusted membership lookup used by private APIs. Missing authentication service
-configuration fails closed with a sanitized `503`; unauthenticated or invalid
-tokens receive `401` or `403`. `GET /health` remains public. With authentication
-disabled, the legacy routes retain local development behavior. No header, query
-parameter, or request body can select a role, tenant, owner, or bypass this
-policy.
+### Interactive chart tooltip
 
-`RotatingJwksProvider` is an optional injected production component. Its only
-endpoint is derived from validated Cognito region and User Pool ID:
-`https://cognito-idp.{region}.amazonaws.com/{user_pool_id}/.well-known/jwks.json`.
-It uses HTTPS certificate verification, bounded connect/read timeouts, bounded
-response size and key count, an expiry-bounded cache, minimum refresh interval,
-and a lock around refreshes. It performs no request at import, construction, or
-application startup. Unknown keys may cause a bounded refresh for key rotation;
-malformed responses, duplicate key IDs, unsupported algorithms, and transport
-failures reject the token. Signature verification remains RS256 only.
+![Interactive chart tooltip](docs/screenshots/Project_Picss/ADMIN-05-Observability-Interactive-Tooltip.png)
 
-Authentication now requires a `MembershipRepository` lookup keyed by the
-verified Cognito subject and issuer. An active membership must match that
-subject and issuer, provide a tenant and owner, and explicitly include the
-tenant in its allowed scope. Administrative permissions are membership data and
-do not grant access outside that tenant. The in-memory repositories in tests
-are test doubles only. A future deployment needs an authoritative persistent
-repository, update and revocation workflow, consistency rules, auditing, and
-outage handling before private access can be enabled.
+### AgentCore runtime metrics
 
-JWT expiration validation does not prove that a token has not been revoked.
-NovaMind does not yet implement Cognito token revocation or an immediate
-server-side revocation signal. Cognito provisioning, membership datastore
-implementation, JWKS transport installation, IAM, and deployment remain
-separate approved milestones.
+![AgentCore runtime metrics](docs/screenshots/Project_Picss/ADMIN-06-AgentCore-Metrics.png)
 
-Additional Phase 3C configuration is disabled by default:
-`NOVAMIND_COGNITO_JWKS_REFRESH_ENABLED`,
-`NOVAMIND_COGNITO_JWKS_TIMEOUT_SECONDS`,
-`NOVAMIND_COGNITO_JWKS_CACHE_SECONDS`,
-`NOVAMIND_COGNITO_JWKS_MIN_REFRESH_SECONDS`,
-`NOVAMIND_COGNITO_JWKS_MAX_KEYS`, and
-`NOVAMIND_COGNITO_JWKS_MAX_BYTES`.
-## Phase 4A AWS planning
+### LLM analytics
 
-Phase 4A is documentation only; it does not provision or test AWS resources.
-Read the [architecture](docs/phase4a/AWS_ARCHITECTURE.md),
-[deployment options](docs/phase4a/DEPLOYMENT_OPTIONS.md),
-[security and IAM plan](docs/phase4a/SECURITY_IAM_PLAN.md),
-[cost estimation](docs/phase4a/COST_ESTIMATION.md),
-[deployment roadmap](docs/phase4a/DEPLOYMENT_ROADMAP.md), and
-[production readiness gaps](docs/phase4a/PRODUCTION_READINESS_GAPS.md) before
-starting a deployment milestone.
+![LLM analytics](docs/screenshots/Project_Picss/ADMIN-07-LLM-Analytics.png)
 
+### API and Lambda
+
+![API and Lambda](docs/screenshots/Project_Picss/ADMIN-08-API-Lambda-Metrics.png)
+
+### RAG analytics
+
+![RAG analytics](docs/screenshots/Project_Picss/ADMIN-09-RAG-Analytics.png)
+
+### Infrastructure metrics
+
+![Infrastructure metrics](docs/screenshots/Project_Picss/ADMIN-10-Infrastructure-Metrics.png)
+
+</details>
+
+<details>
+<summary><strong>Research validation and development history — 6 screenshots</strong></summary>
+
+These are earlier development and validation captures, not all final-release screens. The benchmark table is extracted from a synthetic PDF, not an actual performance benchmark. Earlier broad questions returned unrelated evidence; private evidence and citation identifiers are masked.
+
+### Detailed battery report and limitations
+
+![Detailed battery report and limitations](docs/screenshots/Project_Picss/APP-10-Detailed-Research-Report.png)
+
+### Synthetic PDF benchmark extraction
+
+![Synthetic PDF benchmark extraction](docs/screenshots/Project_Picss/APP-14-Research-Metrics-Table.png)
+
+### Earlier battery research test
+
+![Earlier battery research test](docs/screenshots/Project_Picss/APP-17-Research-Response-Test-01.png)
+
+### Earlier solar research test
+
+![Earlier solar research test](docs/screenshots/Project_Picss/APP-18-Research-Response-Test-02.png)
+
+### Observability before chart correction
+
+![Observability before chart correction](docs/screenshots/Project_Picss/ADMIN-01-Observability-Overview-Before-Chart-Fix.png)
+
+### Earlier measured dashboard snapshot
+
+![Earlier measured dashboard snapshot](docs/screenshots/Project_Picss/ADMIN-03-Observability-Overview-Earlier.png)
+
+</details>
+
+---
+
+## 3. AWS deployment showcase
+
+All 17 AWS console screenshots are included below. They demonstrate deployed resources and selected settings, not certification or load-test results. Sensitive identifiers are masked in the portfolio copies.
+
+### Bedrock AgentCore runtime — DEFAULT endpoint version 3
+
+![Bedrock AgentCore runtime — DEFAULT endpoint version 3](docs/screenshots/Projects_Picss_aws/01-AgentCore-Configuration.png)
+
+### AgentCore runtime configuration
+
+![AgentCore runtime configuration](docs/screenshots/Projects_Picss_aws/02-AgentCore-Configuration2.png)
+
+### Bedrock Knowledge Base — Titan V2 embeddings
+
+![Bedrock Knowledge Base — Titan V2 embeddings](docs/screenshots/Projects_Picss_aws/03-Bedrock-Knowledge-Base.png.png)
+
+### S3 Vectors — 1024 dimensions and cosine distance
+
+![S3 Vectors — 1024 dimensions and cosine distance](docs/screenshots/Projects_Picss_aws/05-Amazon-S3-Vectors.png)
+
+<details>
+<summary><strong>Storage, identity, serverless API and database — 7 screenshots</strong></summary>
+
+### Amazon S3 — private storage components
+
+![Amazon S3 — private storage components](docs/screenshots/Projects_Picss_aws/06-Amazon-S3-Buckets.png)
+
+### Cognito user pool
+
+![Cognito user pool](docs/screenshots/Projects_Picss_aws/07-Cognito-User-Pool.png)
+
+### Cognito OAuth app client
+
+![Cognito OAuth app client](docs/screenshots/Projects_Picss_aws/09-Cognito-App-Client.png)
+
+### Lambda application and indexer functions
+
+![Lambda application and indexer functions](docs/screenshots/Projects_Picss_aws/10-AWS-Lambda-Functions.png)
+
+### Lambda application deployments
+
+![Lambda application deployments](docs/screenshots/Projects_Picss_aws/11-AWS-Lambda-Applications.png)
+
+### API Gateway HTTP API
+
+![API Gateway HTTP API](docs/screenshots/Projects_Picss_aws/12-API-Gateway-Overview.png)
+
+### DynamoDB document and membership tables
+
+![DynamoDB document and membership tables](docs/screenshots/Projects_Picss_aws/16-Amazon-DynamoDB-Tables.png)
+
+</details>
+
+<details>
+<summary><strong>Observability, containers, infrastructure and automation — 6 screenshots</strong></summary>
+
+### CloudWatch log groups
+
+![CloudWatch log groups](docs/screenshots/Projects_Picss_aws/18-CloudWatch-Log-Groups.png)
+
+### ECR versioned container images
+
+![ECR versioned container images](docs/screenshots/Projects_Picss_aws/20-Amazon-ECR-Images.png)
+
+### CloudFormation — six deployed stacks
+
+![CloudFormation — six deployed stacks](docs/screenshots/Projects_Picss_aws/22-AWS-CloudFormation-Stacks.png)
+
+### CloudFront distribution
+
+![CloudFront distribution](docs/screenshots/Projects_Picss_aws/23-Amazon-CloudFront.png)
+
+### IAM execution roles
+
+![IAM execution roles](docs/screenshots/Projects_Picss_aws/24-AWS-IAM-Roles.png)
+
+### EventBridge Scheduler — document indexing
+
+![EventBridge Scheduler — document indexing](docs/screenshots/Projects_Picss_aws/25-EventBridge-Scheduler.png)
+
+</details>
+
+---
+
+## 4. Project overview
+
+NovaMind AI is an end-to-end Generative AI engineering portfolio project that enables authorized users to upload private documents, investigate their contents using an AI agent, and receive research reports supported by retrieved evidence and source citations. It combines managed AWS AI services with a secure, serverless application and a dedicated observability dashboard.
+
+> The landing page is public. Research and administration require authorized accounts. Sample documents are owner-scoped. Do not publish demo credentials or private documents.
+
+### Business problem
+
+Enterprise knowledge is often scattered across documents. Manual research is slow, and general-purpose chatbots may answer without reliable evidence or appropriate access controls. NovaMind AI demonstrates a private document research platform that combines agentic reasoning, retrieval-augmented generation (RAG), document lifecycle management and operational monitoring.
+
+Potential applications include internal IT documentation, HR policies, engineering knowledge, research reports, customer support knowledge bases and training material. These are intended use cases, not claims of existing enterprise customers.
+
+### Key features
+
+- Animated introductory website and separate authenticated User and Admin workspaces.
+- Private document upload, automatic indexing, preview, download and controlled deletion.
+- Agentic research using the Strands Agents SDK on Amazon Bedrock AgentCore Runtime.
+- Amazon Bedrock Knowledge Bases with Amazon S3 Vectors for retrieval.
+- Single-document and multi-document research with explicit filename scoping.
+- Evidence and source citations, Markdown reports and comparison tables.
+- Text-based PDF research and extraction.
+- Admin observability with measured research outcomes, dependency status and available runtime, model, API, retrieval and infrastructure telemetry.
+- Repeatable infrastructure deployment, versioned runtime images and deployment verification.
+
+### Technology stack
+
+| Layer | Technologies |
+|---|---|
+| Frontend | HTML, CSS, JavaScript, Chart.js, Amazon S3, Amazon CloudFront |
+| Identity and authorization | Amazon Cognito, JWT authorization, IAM, DynamoDB membership records |
+| Application API | Amazon API Gateway HTTP API, AWS Lambda, Python, FastAPI, boto3 |
+| Agent orchestration | Strands Agents SDK, Amazon Bedrock AgentCore Runtime |
+| Foundation models | Amazon Bedrock — Amazon Nova 2 Lite |
+| Retrieval | Amazon Bedrock Knowledge Bases, Titan Text Embeddings V2 (1024 dimensions), Amazon S3 Vectors (cosine similarity) |
+| Document processing | Amazon S3, AWS Lambda indexing worker, Amazon EventBridge Scheduler, Amazon DynamoDB |
+| Observability | Amazon CloudWatch, protected monitoring APIs, custom admin dashboard |
+| Infrastructure and delivery | AWS CloudFormation, Docker ARM64, Amazon ECR, PowerShell |
+
+## 5. How NovaMind works
+
+### Document lifecycle
+
+1. An authenticated user uploads a supported document through the protected application API.
+2. The application records ownership and document lifecycle information in DynamoDB and stores the content in private S3 storage.
+3. The indexing worker processes the document and submits it to the Bedrock Knowledge Base. Bedrock handles embedding and vector indexing in S3 Vectors.
+4. Authorized, retrieval-eligible documents can be used for research. Preview and download are subject to access checks.
+5. The controlled deletion workflow removes the selected document from retrieval and cleans up its stored versions, with lifecycle tracking.
+
+### Agentic research workflow
+
+1. A user submits a question using an authenticated research endpoint.
+2. The application invokes AgentCore Runtime. The runtime resolves the caller's membership and document access context.
+3. When a question names specific files, the document-scope resolver identifies eligible documents and constrains retrieval to them.
+4. The Strands-based agent uses the Bedrock Knowledge Base as a retrieval tool to gather evidence. Tenant, owner and document eligibility checks constrain access.
+5. A Bedrock model synthesizes the retrieved evidence into a research report. The application returns evidence and source references for display.
+
+The agent is a tool-enabled research workflow; it is not presented as a multi-agent system or as an unrestricted autonomous decision-maker.
+
+## 6. Security design
+
+| Control | Implementation |
+|---|---|
+| Authentication | Cognito Authorization Code flow with PKCE |
+| API access | JWT authorizer on private API routes; server-side authorization |
+| Role separation | User and Admin groups with membership and permission checks |
+| Document isolation | Tenant/owner-scoped access, lifecycle checks and retrieval filters |
+| Storage protection | Private S3 buckets, public access blocking, encryption at rest and document versioning |
+| Frontend delivery | HTTPS through CloudFront and Origin Access Control for the private S3 origin |
+| Execution permissions | Scoped IAM permissions and reviewed CloudFormation updates |
+| Document deletion | Authorized lifecycle workflow with restricted deletion permissions and retrieval exclusion |
+| Release integrity | Immutable ECR tags, image digest verification and deployed file checksum checks |
+| Monitoring access | Protected monitoring endpoints with server-side authorization |
+
+## 7. GenAI observability
+
+The separate Admin Dashboard presents real measured values returned by protected APIs, rather than fabricated dashboard data. Its chart views cover research outcomes, AgentCore, LLM analytics, API and Lambda, RAG, and infrastructure. Charts maintain consistent heights and preserve gaps where measurements are unavailable. Different chart types and axes are used according to the available telemetry.
+
+Example metrics include research request counts, success and failure counts, success rate, average latency and dependency health. Additional service metrics appear only when available. The dashboard supports time-range selection and automatic refresh. Logs, costs and alerts should not be described as complete operational integrations without separate verification.
+
+## 8. Deployment approach
+
+Infrastructure is managed with CloudFormation. The application and indexing worker run on Lambda, while the agent runtime is packaged in an ARM64 Docker image and deployed from ECR to AgentCore. Static frontend files are served by CloudFront from a private S3 bucket.
+
+Deployment practices demonstrated in this project include:
+
+- Reviewed CloudFormation change sets before infrastructure updates.
+- Local syntax, regression and browser tests before deployment.
+- Runtime image verification by digest and retention of the previous recovery image.
+- Conditional S3 uploads, CloudFront invalidation and live checksum verification.
+- Before/after snapshots to verify preservation of documents and selected backend configurations.
+
+The deployed environment is a development/portfolio environment. Environment-specific provisioning instructions and configuration examples should be added only after the repository has been reviewed and sanitized. A fresh deployment has not been verified from this README alone.
+
+## 9. Demo questions
+
+These questions use synthetic test documents and require a demo account with access to them.
+
+1. What are the energy density, cycle life and electrolyte material of the Aurora-X battery in `novamind-battery-facts.txt`?
+2. What is the efficiency and cell technology of the Helios-7 solar panel in `novamind-solar-facts.txt`?
+3. Using only `novamind-battery-facts.txt` and `novamind-solar-facts.txt`, compare the two technologies in a table with source citations.
+4. Using `novamind-pdf-extraction-test.pdf`, explain the Orion Research Assistant's architecture and workflow.
+5. Extract the seven benchmark metrics from `novamind-pdf-extraction-test.pdf` and compare measured values with their targets in a table.
+
+The sample battery, solar and Orion facts are fictional test fixtures, not real-world engineering specifications or measurements of NovaMind itself.
+
+## 10. Verification and results
+
+| Verification | Observed result |
+|---|---|
+| Final infrastructure and selected security audit | 79 of 79 checks passed |
+| CloudFormation | Six deployed stacks shown as successful in the console; four covered by the final scripted audit |
+| API Gateway | 19 routes verified, including the approved deletion route |
+| Private non-CORS API routes | 10 JWT-protected routes |
+| Anonymous access | Rejected on tested document and admin endpoints |
+| AgentCore | Runtime version 3 READY; previous version 2 recovery configuration preserved |
+| Research | Single-file and multi-file scoped retrieval, evidence and citations tested |
+| Document deletion | Synthetic document removed; retrieval absence and storage cleanup verified |
+| PDF research | Three text-based synthetic PDF test cases passed |
+| Introductory page routing | 12 simulated routing cases passed |
+| Admin chart layout | Six chart types passed local sizing tests; live dashboard retested successfully |
+| Latest frontend release | Both changed files matched S3 and CloudFront; selected backend and document snapshots unchanged |
+
+The 79-check audit preceded the final chart-only release. That release was separately verified for deployed file integrity and preservation of selected backend and document state. These are functional and configuration verification results, not an enterprise load-test report, comprehensive IAM review, penetration test or compliance certification.
+
+### Engineering highlights
+
+- Integrated an AWS-native RAG system with a containerized, tool-enabled agent runtime.
+- Implemented document ownership and lifecycle authorization at application and retrieval boundaries.
+- Developed a measured observability interface for an agentic application.
+- Used infrastructure as code, versioned deployments and evidence-based release checks.
+- Diagnosed and corrected a document-scoping issue and a Chart.js resizing issue through targeted tests.
+
+## 11. Known limitations and future work
+
+- Missing-document authorization errors can display a misleading sign-in message.
+- Broad, unscoped questions can retrieve unrelated evidence; relevance and grounding need additional evaluation.
+- Scanned PDFs, OCR and complex document layouts have not been validated.
+- Native AgentCore tracing showed no data in the observed console time range; the custom CloudWatch-backed dashboard is a separate monitoring view.
+- CloudWatch alarms and DynamoDB deletion protection were not enabled in the observed development configuration.
+- Enterprise-scale throughput, resilience, cost optimization and formal security testing are future work.
+- Fresh-account deployment documentation and public repository packaging require review.
+
+## 12. Author
+
+**Built By Aamir** — AWS Generative AI, Agentic AI, Cloud Engineering and DevOps portfolio project.
+
+[![GitHub](https://img.shields.io/badge/GitHub-aamir490-181717?style=for-the-badge&logo=github&logoColor=white)](https://github.com/aamir490)
+[![LinkedIn](https://img.shields.io/badge/LinkedIn-Aamir%20Imran-0A66C2?style=for-the-badge&logo=linkedin&logoColor=white)](https://www.linkedin.com/in/aamir-imran)
+
+---
+
+<div align="center">
+
+**NovaMind AI · Built By Aamir**
+
+*Agentic intelligence. Grounded research. AWS-native engineering.*
+
+</div>
