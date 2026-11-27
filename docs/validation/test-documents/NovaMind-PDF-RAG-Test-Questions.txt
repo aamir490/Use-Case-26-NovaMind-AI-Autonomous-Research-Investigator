@@ -1,0 +1,81 @@
+NOVAMIND AI | AWS-POWERED AUTONOMOUS RESEARCH INVESTIGATOR
+END-TO-END PDF EXTRACTION & AGENTIC RAG VALIDATION
+Test question catalog
+======================================================================
+
+PURPOSE
+These questions exercise document-specific retrieval, accurate extraction,
+structured tables, numerical reasoning, source grounding and recognition of
+missing information. Both PDFs contain fictional test data, not actual
+NovaMind performance measurements or AWS billing figures.
+
+HOW TO RUN
+Upload the corresponding PDF and wait until it is indexed. Submit one
+question at a time, using the original filename shown below. Compare the
+response and its cited evidence with the referenced source pages. Do not
+accept invented values or information from unrelated documents.
+
+======================================================================
+SECTION A: ORION RESEARCH ASSISTANT
+Source: novamind-pdf-extraction-test.pdf (2 pages)
+======================================================================
+Earlier validation prompts recovered from the project discussion.
+The exact wording submitted in the application was not independently verified.
+
+ORION-01 | Project, architecture, security and workflow
+Source pages: 1-2
+
+Using only novamind-pdf-extraction-test.pdf, explain the Orion Research Assistant project, its AWS architecture, security design and processing workflow.
+
+ORION-02 | Benchmark table extraction and target comparison
+Source page: 2
+
+Using only novamind-pdf-extraction-test.pdf, extract all seven benchmark metrics, measured values and targets into a Markdown table. Explain whether each target was achieved.
+
+ORION-03 | Missing information and exact verification marker
+Source page: 2
+
+Using only novamind-pdf-extraction-test.pdf, provide the monthly operating cost, maximum concurrent users, commercial release date and verification marker. Do not guess unavailable information.
+
+======================================================================
+SECTION B: PROJECT ATLAS - ENTERPRISE AI TEST REPORT
+Source: ATLAS-Enterprise-AI-Test-Report.pdf (6 pages)
+======================================================================
+Six original validation prompts, with corresponding application response
+screenshots reviewed during the project validation.
+
+ATLAS-01 | Basic information extraction
+Source page: 1
+
+Using only ATLAS-Enterprise-AI-Test-Report.pdf, tell me the project name, project reference, deployment region, number of authorized users and approved documents.
+
+ATLAS-02 | Technical architecture extraction
+Source page: 2
+
+Using only ATLAS-Enterprise-AI-Test-Report.pdf, explain the technical architecture, including the foundation model, embedding model, vector dimensions, distance metric and indexing schedule.
+
+ATLAS-03 | Exact benchmark table extraction
+Source page: 3
+
+Using only ATLAS-Enterprise-AI-Test-Report.pdf, extract all eight performance benchmark metrics with measured values and acceptance targets in a table. Include source citations.
+
+ATLAS-04 | AWS cost extraction and numerical reasoning
+Source page: 4
+
+Using only ATLAS-Enterprise-AI-Test-Report.pdf, extract all nine AWS service costs, calculate the total monthly cost, remaining budget and percentage of budget used.
+
+ATLAS-05 | Multi-page incident reasoning and exact identifier extraction
+Source pages: 3 and 6
+
+Using only ATLAS-Enterprise-AI-Test-Report.pdf, explain incident ATLAS-INC-019, its duration, the retrieval configuration change and whether those failures were already included in the benchmark. Provide the exact verification phrase.
+
+ATLAS-06 | Missing information and hallucination prevention
+Source pages: 4 and 6
+
+Using only ATLAS-Enterprise-AI-Test-Report.pdf, what is the maximum supported concurrent-user capacity, November AWS bill and disaster recovery RTO?
+
+======================================================================
+TOTAL: 9 questions (3 Orion + 6 ATLAS)
+======================================================================
+Validation is limited to the tested searchable PDFs and questions.
+These tests do not establish universal RAG accuracy or scanned-PDF OCR support.
