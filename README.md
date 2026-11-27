@@ -47,35 +47,9 @@
 *High-level portfolio illustration. The technical flow below clarifies the authentication, indexing and model invocation paths; the infographic is not an exact network or IAM topology.*
 
 <details>
-<summary><strong>Technical architecture — expand to view Mermaid diagram</strong></summary>
+<summary><strong>Technical architecture — expand to view diagram</strong></summary>
 
-```mermaid
-flowchart TD
-    U[User / Admin browser] --> CDN[CloudFront]
-    CDN -->|OAC| FE[Private S3 frontend]
-    U <-->|Authorization Code + PKCE| AUTH[Cognito]
-    U -->|Bearer JWT| API[API Gateway HTTP API]
-    AUTH -.->|Issuer and signing keys| API
-    API --> APP[Application Lambda]
-    APP --> DB[DynamoDB membership and document lifecycle]
-    APP --> DOC[Private S3 document storage]
-    APP -->|IAM authorized invocation| AC[AgentCore Runtime / Strands Agents]
-    AC --> DB
-    AC -->|Model inference| FM[Bedrock Nova 2 Lite]
-    AC -->|Scoped retrieval tool| KB[Bedrock Knowledge Bases]
-    KB --> EMB[Titan Text Embeddings V2]
-    KB <-->|Index and query| VEC[S3 Vectors]
-    SCH[EventBridge Scheduler] --> IDX[Indexer Lambda]
-    IDX --> DOC
-    IDX --> DB
-    IDX -->|Ingest / delete documents| KB
-    APP --> CW[CloudWatch]
-    AC --> CW
-    IDX --> CW
-    API --> CW
-    CW -->|Measured telemetry| APP
-    ECR[ECR ARM64 runtime image] --> AC
-```
+![NovaMind AI technical architecture](docs/architecture/NovaMind-Technical-Architecture.png)
 
 CloudFormation manages six deployed stacks. The browser receives the static UI from CloudFront, signs in with Cognito, and sends protected requests to API Gateway. AgentCore runs the Strands agent, while Bedrock provides model inference and Knowledge Base retrieval. The indexing worker submits documents to the Knowledge Base, which handles embedding generation and vector indexing.
 
