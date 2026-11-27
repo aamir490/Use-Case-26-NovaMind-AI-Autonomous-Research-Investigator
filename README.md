@@ -34,7 +34,7 @@
 ![API](https://img.shields.io/badge/API-19%20routes-2563EB?style=flat-square)
 ![Runtime](https://img.shields.io/badge/AgentCore-v3%20verified-15803D?style=flat-square)
 
-[Live application](https://d1m6en16q5ajat.cloudfront.net) · [GitHub repository](https://github.com/aamir490/Use-Case-26-NovaMind-AI-Autonomous-Research-Investigator) · [Architecture](#1-aws-architecture) · [Application gallery](#2-application-showcase) · [AWS gallery](#3-aws-deployment-showcase) · [Technical details](#4-project-overview)
+[Live application](https://d1m6en16q5ajat.cloudfront.net) · [GitHub repository](https://github.com/aamir490/Use-Case-26-NovaMind-AI-Autonomous-Research-Investigator) · [Architecture](#1-aws-architecture) · [Application gallery](#2-application-showcase) · [AWS gallery](#3-aws-deployment-showcase) · [Technical details](#4-project-overview) · [PDF validation](#end-to-end-pdf-extraction--rag-validation)
 
 </div>
 
@@ -373,12 +373,76 @@ The sample battery, solar and Orion facts are fictional test fixtures, not real-
 | AgentCore | Runtime version 3 READY; previous version 2 recovery configuration preserved |
 | Research | Single-file and multi-file scoped retrieval, evidence and citations tested |
 | Document deletion | Synthetic document removed; retrieval absence and storage cleanup verified |
-| PDF research | Three text-based synthetic PDF test cases passed |
+| PDF research | Three earlier Orion cases and six ATLAS searchable-PDF scenarios passed |
 | Introductory page routing | 12 simulated routing cases passed |
 | Admin chart layout | Six chart types passed local sizing tests; live dashboard retested successfully |
 | Latest frontend release | Both changed files matched S3 and CloudFront; selected backend and document snapshots unchanged |
 
 The 79-check audit preceded the final chart-only release. That release was separately verified for deployed file integrity and preservation of selected backend and document state. These are functional and configuration verification results, not an enterprise load-test report, comprehensive IAM review, penetration test or compliance certification.
+
+### End-to-End PDF Extraction & RAG Validation
+
+![PDF validation](https://img.shields.io/badge/PDF%20validation-6%2F6%20scenarios%20passed-15803D?style=flat-square)
+![PDF pages](https://img.shields.io/badge/Test%20fixture-6%20pages-2563EB?style=flat-square)
+![Scope](https://img.shields.io/badge/RAG-Document%20scoped-7C3AED?style=flat-square)
+
+On 27 November 2026, NovaMind AI was tested through its deployed, authenticated Research Workspace using a six-page searchable PDF containing fictional enterprise architecture, performance tables, billing data and incident records. All six scenarios passed the manual comparison with the source document. The responses displayed evidence and citations from the requested PDF; no unrelated document was shown in the six captured responses.
+
+**Reproduce the test:** [ATLAS Enterprise AI Test Report (PDF)](docs/validation/atlas/ATLAS-Enterprise-AI-Test-Report.pdf). Upload it using an authorized User account, wait for indexing, and ask the questions below with the prefix `Using only ATLAS-Enterprise-AI-Test-Report.pdf,`.
+
+| Scenario | Verified result | Outcome |
+|---|---|---|
+| Basic extraction | ATLAS-ENG-047, us-east-1, 48 users, 186 documents | PASS |
+| Architecture extraction | Nova 2 Lite, Titan V2, 1024 dimensions, cosine distance, 4-minute indexing schedule | PASS |
+| Structured table | All 8 benchmark values and 8 acceptance targets matched | PASS |
+| Cost and arithmetic | All 9 cost line items; $76.00 total, $14.00 remaining, 84.44% budget used | PASS |
+| Incident reasoning | 12 minutes, retrieval limit 9 → 7, 3 timeouts already counted, exact verification phrase | PASS |
+| Missing information | Concurrent capacity, November bill and recovery RTO correctly reported as unavailable | PASS |
+
+#### Source PDF vs. live agent response
+
+| Original benchmark (page 3) | NovaMind AI — extracted benchmark |
+|---|---|
+| <img src="docs/validation/atlas/00-Source-PDF-Benchmark-Page.png" alt="Source PDF benchmark and targets" width="100%" /> | <img src="docs/validation/atlas/03-Benchmark-Table-Extraction.png" alt="Live research request and correctly extracted eight-row benchmark table" width="100%" /> |
+
+*The table values (including 96.25% citation accuracy and zero unauthorized retrievals) are fictional inputs to the extraction test, not measured NovaMind performance or security outcomes.*
+
+<details>
+<summary><strong>View the other five live test responses</strong></summary>
+
+#### Test 1 — Basic information extraction
+
+Question: Tell me the project name, project reference, deployment region, number of authorized users and approved documents.
+
+![Basic information extraction](docs/validation/atlas/01-Basic-Information-Extraction.png)
+
+#### Test 2 — Technical architecture extraction
+
+Question: Explain the technical architecture, including the foundation model, embedding model, vector dimensions, distance metric and indexing schedule.
+
+![Technical architecture extraction](docs/validation/atlas/02-Technical-Architecture-Extraction.png)
+
+#### Test 4 — Cost extraction and numerical reasoning
+
+Question: Extract all nine AWS service costs, calculate the total monthly cost, remaining budget and percentage of budget used.
+
+![AWS cost and budget reasoning](docs/validation/atlas/04-AWS-Cost-and-Budget-Reasoning.png)
+
+#### Test 5 — Multi-page reasoning and exact identifier
+
+Question: Explain incident ATLAS-INC-019, its duration, the retrieval configuration change and whether those failures were already included in the benchmark. Provide the exact verification phrase.
+
+![Incident and exact identifier](docs/validation/atlas/05-Incident-and-Exact-Identifier.png)
+
+#### Test 6 — Grounding and missing information
+
+Question: What is the maximum supported concurrent-user capacity, November AWS bill and disaster recovery RTO?
+
+![Missing information correctly identified](docs/validation/atlas/06-Missing-Information-Grounding.png)
+
+</details>
+
+**Scope and limitations:** 6/6 is the pass rate for this small, manually reviewed fixture-based test suite, not a universal accuracy or hallucination-free guarantee. The billing figures and operational settings are synthetic, not actual AWS charges or NovaMind configuration. The screenshots are cropped to show requests and answers without internal document IDs; the full live responses also displayed evidence and source citations. Raw LaTeX equation rendering, lengthy evidence excerpts and occasional duplicate citations remain minor presentation limitations. Scanned PDFs and OCR were not tested.
 
 ### Engineering highlights
 
