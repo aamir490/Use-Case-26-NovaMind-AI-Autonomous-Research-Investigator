@@ -1,0 +1,382 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Approval-gated NovaMind AI prerequisites for Cognito, authoritative DynamoDB
+  records, and private document storage. Knowledge Base and S3 Vectors remain
+  separately gated pending reviewed regional schema and model compatibility.
+
+Metadata:
+  Phase: Phase5
+  DeploymentStatus: Approval required
+  Scope: Cognito, DynamoDB membership/lifecycle records, and private documents only
+  KnowledgeBaseStatus: Not provisioned by this template
+  IngestionStatus: Not enabled by this template
+
+Parameters:
+  DeploymentApproval:
+    Type: String
+    Default: ""
+    AllowedValues: ["", PREREQUISITES-APPROVED]
+  ProjectPrefix:
+    Type: String
+    Default: ai-agent-novamind
+    AllowedPattern: "^ai-agent-novamind$"
+  Environment:
+    Type: String
+    Default: dev
+    AllowedValues: [dev]
+  DocumentBucketName:
+    Type: String
+    Default: ai-agent-novamind-documents-357001292388-dev
+    AllowedPattern: "^ai-agent-novamind-documents-[a-z0-9-]+-dev$"
+    Description: Globally unique private document-source bucket name.
+
+Conditions:
+  IsApproved: !Equals [!Ref DeploymentApproval, PREREQUISITES-APPROVED]
+
+Resources:
+  CognitoUserPool:
+    Type: AWS::Cognito::UserPool
+    Condition: IsApproved
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      UserPoolName: !Sub ${ProjectPrefix}-users-${Environment}
+      UsernameAttributes: [email]
+      AutoVerifiedAttributes: [email]
+      MfaConfiguration: OPTIONAL
+      EnabledMfas: [SOFTWARE_TOKEN_MFA]
+      AccountRecoverySetting:
+        RecoveryMechanisms:
+          - Name: verified_email
+            Priority: 1
+      AdminCreateUserConfig:
+        AllowAdminCreateUserOnly: true
+      Policies:
+        PasswordPolicy:
+          MinimumLength: 12
+          RequireUppercase: true
+          RequireLowercase: true
+          RequireNumbers: true
+          RequireSymbols: true
+          TemporaryPasswordValidityDays: 7
+      Schema:
+        - Name: email
+          Required: true
+          Mutable: false
+          AttributeDataType: String
+  CognitoApplicationClient:
+    Type: AWS::Cognito::UserPoolClient
+    Condition: IsApproved
+    Properties:
+      ClientName: !Sub ${ProjectPrefix}-web-${Environment}
+      UserPoolId: !Ref CognitoUserPool
+      GenerateSecret: false
+      PreventUserExistenceErrors: ENABLED
+      EnableTokenRevocation: true
+      ExplicitAuthFlows:
+        - ALLOW_USER_SRP_AUTH
+        - ALLOW_REFRESH_TOKEN_AUTH
+      AccessTokenValidity: 60
+      IdTokenValidity: 60
+      RefreshTokenValidity: 1
+      TokenValidityUnits:
+        AccessToken: minutes
+        IdToken: minutes
+        RefreshToken: days
+      AllowedOAuthFlows:
+        - code
+      AllowedOAuthFlowsUserPoolClient: true
+      AllowedOAuthScopes:
+        - openid
+        - profile
+      SupportedIdentityProviders:
+        - COGNITO
+      CallbackURLs:
+        - https://d1m6en16q5ajat.cloudfront.net
+        - https://d1m6en16q5ajat.cloudfront.net/admin.html
+      LogoutURLs:
+        - https://d1m6en16q5ajat.cloudfront.net
+        - https://d1m6en16q5ajat.cloudfront.net/admin.html
+
+  CognitoUserPoolDomain:
+    Type: AWS::Cognito::UserPoolDomain
+    Condition: IsApproved
+    Properties:
+      Domain: ai-agent-novamind-dev
+      UserPoolId: !Ref CognitoUserPool
+      ManagedLoginVersion: 2
+
+  CognitoManagedLoginBranding:
+    Type: AWS::Cognito::ManagedLoginBranding
+    Condition: IsApproved
+    DependsOn: CognitoUserPoolDomain
+    Properties:
+      ClientId: !Ref CognitoApplicationClient
+      UserPoolId: !Ref CognitoUserPool
+      Assets:
+        - Category: FORM_LOGO
+          ColorMode: DYNAMIC
+          Extension: PNG
+          Bytes: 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
+      Settings:
+        categories:
+          global:
+            colorSchemeMode: LIGHT
+            pageFooter:
+              enabled: false
+            pageHeader:
+              enabled: false
+            spacingDensity: REGULAR
+          form:
+            displayGraphics: true
+            location:
+              horizontal: CENTER
+              vertical: CENTER
+        componentClasses:
+          buttons:
+            borderRadius: 10
+          input:
+            lightMode:
+              defaults:
+                backgroundColor: ffffffff
+                borderColor: d8cfefff
+              placeholderColor: 5e5b70ff
+        components:
+          pageBackground:
+            lightMode:
+              color: f7f2ffff
+          pageText:
+            lightMode:
+              bodyColor: 4b4660ff
+              descriptionColor: 4b4660ff
+              headingColor: 211c32ff
+          primaryButton:
+            lightMode:
+              defaults:
+                backgroundColor: 7654d6ff
+                textColor: ffffffff
+          form:
+            logo:
+              enabled: true
+              formInclusion: IN
+              location: CENTER
+              position: TOP
+
+  UserGroup:
+    Type: AWS::Cognito::UserPoolGroup
+    Condition: IsApproved
+    Properties:
+      GroupName: User
+      Description: Standard NovaMind AI Agent group; membership remains authoritative.
+      Precedence: 10
+      UserPoolId: !Ref CognitoUserPool
+
+  AdminGroup:
+    Type: AWS::Cognito::UserPoolGroup
+    Condition: IsApproved
+    Properties:
+      GroupName: Admin
+      Description: Administrative group; membership still controls tenant scope and permissions.
+      Precedence: 5
+      UserPoolId: !Ref CognitoUserPool
+
+  MembershipTable:
+    Type: AWS::DynamoDB::Table
+    Condition: IsApproved
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: !Sub ${ProjectPrefix}-memberships-${Environment}
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: pk
+          AttributeType: S
+        - AttributeName: sk
+          AttributeType: S
+      KeySchema:
+        - AttributeName: pk
+          KeyType: HASH
+        - AttributeName: sk
+          KeyType: RANGE
+      SSESpecification:
+        SSEEnabled: true
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectPrefix
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: Application
+          Value: NovaMind AI
+        - Key: ManagedBy
+          Value: CloudFormation
+        - Key: Phase
+          Value: Phase5
+        - Key: Purpose
+          Value: trusted-membership
+
+  DocumentLifecycleTable:
+    Type: AWS::DynamoDB::Table
+    Condition: IsApproved
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: !Sub ${ProjectPrefix}-documents-${Environment}
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: ingestion_work_pk
+          AttributeType: S
+        - AttributeName: ingestion_work_sk
+          AttributeType: S
+        - AttributeName: document_id
+          AttributeType: S
+        - AttributeName: tenant_owner_key
+          AttributeType: S
+      KeySchema:
+        - AttributeName: document_id
+          KeyType: HASH
+      GlobalSecondaryIndexes:
+        - IndexName: PendingIngestionIndex
+          KeySchema:
+          - AttributeName: ingestion_work_pk
+            KeyType: HASH
+          - AttributeName: ingestion_work_sk
+            KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+        - IndexName: TenantOwnerIndex
+          KeySchema:
+            - AttributeName: tenant_owner_key
+              KeyType: HASH
+            - AttributeName: document_id
+              KeyType: RANGE
+          Projection:
+            ProjectionType: KEYS_ONLY
+      SSESpecification:
+        SSEEnabled: true
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectPrefix
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: Application
+          Value: NovaMind AI
+        - Key: ManagedBy
+          Value: CloudFormation
+        - Key: Phase
+          Value: Phase5
+        - Key: Purpose
+          Value: document-lifecycle-authorization
+
+  PrivateDocumentBucket:
+    Type: AWS::S3::Bucket
+    Condition: IsApproved
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: !Ref DocumentBucketName
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      VersioningConfiguration:
+        Status: Enabled
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectPrefix
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: Application
+          Value: NovaMind AI
+        - Key: ManagedBy
+          Value: CloudFormation
+        - Key: Phase
+          Value: Phase5
+        - Key: Purpose
+          Value: private-knowledge-source
+
+  PrivateDocumentBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Condition: IsApproved
+    Properties:
+      Bucket: !Ref PrivateDocumentBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: DenyUnconditionalImmutableWrites
+            Effect: Deny
+            Principal: "*"
+            Action: s3:PutObject
+            Resource: !Sub ${PrivateDocumentBucket.Arn}/novamind-documents/tenants/*/owners/*/documents/*/immutable/*
+            Condition:
+              StringNotEquals:
+                s3:if-none-match: "*"
+          - Sid: DenyUnencryptedImmutableWrites
+            Effect: Deny
+            Principal: "*"
+            Action: s3:PutObject
+            Resource: !Sub ${PrivateDocumentBucket.Arn}/novamind-documents/tenants/*/owners/*/documents/*/immutable/*
+            Condition:
+              StringNotEquals:
+                s3:x-amz-server-side-encryption: AES256
+          - Sid: DenyImmutableSourceDeletion
+            Effect: Deny
+            Principal: "*"
+            Action: s3:DeleteObject
+            Resource: !Sub ${PrivateDocumentBucket.Arn}/novamind-documents/tenants/*/owners/*/documents/*/immutable/*
+          - Sid: DenyImmutableVersionDeletionExceptCleanup
+            Effect: Deny
+            Principal: "*"
+            Action: s3:DeleteObjectVersion
+            Resource: !Sub ${PrivateDocumentBucket.Arn}/novamind-documents/tenants/*/owners/*/documents/*/immutable/*
+            Condition:
+              ArnNotEquals:
+                aws:PrincipalArn: !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:role/ai-agent-novamind-document-indexer-role-dev
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: "*"
+            Action: s3:*
+            Resource:
+              - !GetAtt PrivateDocumentBucket.Arn
+              - !Sub ${PrivateDocumentBucket.Arn}/*
+            Condition:
+              Bool:
+                aws:SecureTransport: "false"
+
+Outputs:
+  CognitoUserPoolId:
+    Condition: IsApproved
+    Value: !Ref CognitoUserPool
+    Export:
+      Name: !Sub ${ProjectPrefix}-CognitoUserPoolId-${Environment}
+  CognitoAppClientId:
+    Condition: IsApproved
+    Value: !Ref CognitoApplicationClient
+    Export:
+      Name: !Sub ${ProjectPrefix}-CognitoAppClientId-${Environment}
+  MembershipTableName:
+    Condition: IsApproved
+    Value: !Ref MembershipTable
+    Export:
+      Name: !Sub ${ProjectPrefix}-MembershipTableName-${Environment}
+  DocumentLifecycleTableName:
+    Condition: IsApproved
+    Value: !Ref DocumentLifecycleTable
+    Export:
+      Name: !Sub ${ProjectPrefix}-DocumentLifecycleTableName-${Environment}
+  DocumentBucketName:
+    Condition: IsApproved
+    Value: !Ref PrivateDocumentBucket
+    Export:
+      Name: !Sub ${ProjectPrefix}-DocumentBucketName-${Environment}

@@ -1,0 +1,76 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: "NOT APPROVED FOR AWS DEPLOYMENT - Phase 4B2 least-privilege IAM design only"
+Metadata:
+  Phase: "4B2"
+  DeploymentStatus: "NOT APPROVED FOR AWS DEPLOYMENT"
+  PolicyReviewRequired: "Validate each action, ARN, and condition key before deployment."
+  DeferredIngestionPermissions: "Bedrock permissions remain design-only until Knowledge Base scoping review."
+  ParameterSafety: "Parameters are design inputs, not verified identity or deployment authorization."
+  TenantBoundary: "Shared role spans project prefixes; FastAPI membership authorization remains mandatory."
+  LogGroupDependency: "Pre-create a separately scoped log group; no CreateLogGroup permission is granted."
+Parameters:
+  ProjectPrefix:
+    Type: String
+    Default: novamind-aiagent
+    AllowedValues: [novamind-aiagent]
+  Environment:
+    Type: String
+    AllowedValues: [dev, staging, prod]
+  AWSRegion:
+    Type: String
+    Default: us-east-1
+  AWSAccountId:
+    Type: String
+    Default: "357001292388"
+    AllowedPattern: "^[0-9]{12}$"
+  DeploymentApproval:
+    Type: String
+    Default: ""
+  AuthenticationEnabled:
+    Type: String
+    AllowedValues: ["true", "false"]
+Rules:
+  Phase4B2NonDeployable:
+    Assertions:
+      - Assert: !Equals ["phase4b2-nondeployable", "deployment-approved"]
+        AssertDescription: "NOT APPROVED FOR AWS DEPLOYMENT. Review-only template."
+Resources:
+  FutureApiLambdaRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub "${ProjectPrefix}-api-${Environment}"
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: !Sub "${ProjectPrefix}-api-runtime-${Environment}"
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: WriteAssignedLogStreams
+                Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !Sub "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/${ProjectPrefix}-api-${Environment}:*"
+              - Sid: ReadMembershipByVerifiedIssuerAndSubject
+                Effect: Allow
+                Action:
+                  - dynamodb:GetItem
+                Resource: !Sub "arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${ProjectPrefix}-memberships-${Environment}"
+              - Sid: QueryMembershipByVerifiedIdentity
+                Effect: Allow
+                Action:
+                  - dynamodb:Query
+                Resource: !Sub "arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${ProjectPrefix}-memberships-${Environment}"
+              - Sid: PrivateDocumentObjectOperations
+                Effect: Allow
+                Action:
+                  - s3:GetObject
+                  - s3:PutObject
+                  - s3:DeleteObject
+                Resource: !Sub "arn:${AWS::Partition}:s3:::${ProjectPrefix}-documents-${Environment}-${AWS::AccountId}/tenants/*/owners/*"

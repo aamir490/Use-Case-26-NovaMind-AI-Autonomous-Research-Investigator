@@ -1,0 +1,43 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  NON-DEPLOYABLE Phase 4B1 foundation scaffold for NovaMind AI Agent. Resource
+  definitions are intentionally deferred pending security review and approval.
+Metadata:
+  Phase: "4B1"
+  DeploymentStatus: "NON_DEPLOYABLE"
+  ResourcePrefixContract: "novamind-aiagent-<resource>-<environment>"
+Parameters:
+  ProjectPrefix:
+    Type: String
+    Default: novamind-aiagent
+    AllowedValues:
+      - novamind-aiagent
+  Environment:
+    Type: String
+    AllowedValues:
+      - dev
+      - staging
+      - prod
+  AWSRegion:
+    Type: String
+    Default: us-east-1
+  AWSAccountId:
+    Type: String
+    Default: "357001292388"
+    AllowedPattern: "^[0-9]{12}$"
+  DeploymentApproval:
+    Type: String
+    Default: ""
+  AuthenticationEnabled:
+    Type: String
+    Default: "false"
+    AllowedValues:
+      - "true"
+      - "false"
+Rules:
+  Phase4B1NonDeployable:
+    Assertions:
+      - Assert: !Equals ["phase4b1-nondeployable", "deployment-approved"]
+        AssertDescription: >-
+          Phase 4B1 intentionally contains no deployable AWS resource definitions.
+          Do not deploy this scaffold.

@@ -1,0 +1,8 @@
+SYNTHETIC TEST DATA — NovaMind AI E2E RAG Fixture
+Do not use for any purpose other than automated testing.
+
+NovaMind Battery Research Note
+
+The Aurora-X solid-state battery stores 180 watt-hours per kilogram at room temperature.
+Cycle life testing reached 4,200 full charge cycles before capacity fell below 80 percent.
+Aurora-X uses a lithium sulfide electrolyte and was developed by NovaMind Labs.

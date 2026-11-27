@@ -1,0 +1,262 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Approval-gated NovaMind AI Bedrock Knowledge Base using S3 Vectors and an
+  externally managed private document-source bucket. No ingestion job runs at
+  stack creation.
+
+Metadata:
+  Phase: Phase5
+  DeploymentStatus: Approval required
+  Scope: S3 Vectors, Bedrock Knowledge Base, S3 data source, and service role only
+  IngestionStatus: Explicit trusted control-plane action required after deployment
+  RetrievalContract: Exact tenant_id, owner_id, document_id, and document_status filtering
+
+Parameters:
+  DeploymentApproval:
+    Type: String
+    Default: ""
+    AllowedValues: ["", KNOWLEDGE-BASE-APPROVED]
+  ProjectPrefix:
+    Type: String
+    Default: ai-agent-novamind
+    AllowedPattern: "^ai-agent-novamind$"
+  Environment:
+    Type: String
+    Default: dev
+    AllowedValues: [dev]
+  DocumentBucketName:
+    Type: String
+    AllowedPattern: "^ai-agent-novamind-documents-[a-z0-9-]+-dev$"
+    Description: Output from the separately approved Phase 5 prerequisite stack.
+  DocumentSourcePrefix:
+    Type: String
+    Default: novamind-documents/
+    AllowedPattern: "^[A-Za-z0-9!_.*()/-]{1,300}$"
+    Description: Reviewed S3 source prefix. Do not broaden without ingestion approval.
+  VectorBucketName:
+    Type: String
+    Default: ai-agent-novamind-vectors-357001292388-dev
+    AllowedPattern: "^ai-agent-novamind-vectors-[a-z0-9-]+-dev$"
+    Description: Globally unique S3 Vectors bucket proposal; availability is a live check.
+  VectorIndexName:
+    Type: String
+    Default: ai-agent-novamind-rag-dev
+    AllowedPattern: "^[A-Za-z0-9][A-Za-z0-9-]{1,61}[A-Za-z0-9]$"
+
+Conditions:
+  IsApproved: !Equals [!Ref DeploymentApproval, KNOWLEDGE-BASE-APPROVED]
+
+Resources:
+  KnowledgeBaseServiceRole:
+    Type: AWS::IAM::Role
+    Condition: IsApproved
+    Properties:
+      RoleName: !Sub ${ProjectPrefix}-knowledge-base-role-${Environment}
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: BedrockKnowledgeBaseOnly
+            Effect: Allow
+            Principal:
+              Service: bedrock.amazonaws.com
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+              ArnLike:
+                aws:SourceArn: !Sub arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:knowledge-base/*
+      Policies:
+        - PolicyName: KnowledgeBaseReadAndIndex
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: ReadOnlyApprovedDocumentPrefix
+                Effect: Allow
+                Action:
+                  - s3:GetObject
+                Resource: !Sub arn:${AWS::Partition}:s3:::${DocumentBucketName}/${DocumentSourcePrefix}*
+              - Sid: ListOnlyApprovedDocumentPrefix
+                Effect: Allow
+                Action:
+                  - s3:ListBucket
+                Resource: !Sub arn:${AWS::Partition}:s3:::${DocumentBucketName}
+                Condition:
+                  StringLike:
+                    s3:prefix: !Sub ${DocumentSourcePrefix}*
+              - Sid: InvokeOnlyReviewedEmbeddingModel
+                Effect: Allow
+                Action:
+                  - bedrock:InvokeModel
+                Resource: arn:aws:bedrock:us-east-1::foundation-model/amazon.titan-embed-text-v2:0
+              - Sid: AccessOnlyReviewedVectorIndex
+                Effect: Allow
+                Action:
+                  - s3vectors:GetIndex
+                  - s3vectors:GetVectors
+                  - s3vectors:PutVectors
+                  - s3vectors:DeleteVectors
+                  - s3vectors:QueryVectors
+                Resource: !GetAtt VectorIndex.IndexArn
+              - Sid: ReadReviewedVectorBucket
+                Effect: Allow
+                Action:
+                  - s3vectors:GetVectorBucket
+                  - s3vectors:ListIndexes
+                Resource: !GetAtt VectorBucket.VectorBucketArn
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectPrefix
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: Application
+          Value: NovaMind AI
+        - Key: ManagedBy
+          Value: CloudFormation
+        - Key: Phase
+          Value: Phase5
+        - Key: Purpose
+          Value: knowledge-base-service-role
+
+  VectorBucket:
+    Type: AWS::S3Vectors::VectorBucket
+    Condition: IsApproved
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      VectorBucketName: !Ref VectorBucketName
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectPrefix
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: Application
+          Value: NovaMind AI
+        - Key: ManagedBy
+          Value: CloudFormation
+        - Key: Phase
+          Value: Phase5
+        - Key: Purpose
+          Value: private-vector-storage
+
+  VectorBucketPolicy:
+    Type: AWS::S3Vectors::VectorBucketPolicy
+    Condition: IsApproved
+    Properties:
+      VectorBucketArn: !GetAtt VectorBucket.VectorBucketArn
+      Policy:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: AllowKnowledgeBaseRoleBucketActions
+            Effect: Allow
+            Principal:
+              AWS: !GetAtt KnowledgeBaseServiceRole.Arn
+            Action:
+              - s3vectors:GetVectorBucket
+              - s3vectors:ListIndexes
+            Resource: !GetAtt VectorBucket.VectorBucketArn
+          - Sid: AllowKnowledgeBaseRoleIndexActions
+            Effect: Allow
+            Principal:
+              AWS: !GetAtt KnowledgeBaseServiceRole.Arn
+            Action:
+              - s3vectors:GetIndex
+              - s3vectors:GetVectors
+              - s3vectors:PutVectors
+              - s3vectors:DeleteVectors
+              - s3vectors:QueryVectors
+            Resource: !GetAtt VectorIndex.IndexArn
+
+  VectorIndex:
+    Type: AWS::S3Vectors::Index
+    Condition: IsApproved
+    Properties:
+      VectorBucketArn: !GetAtt VectorBucket.VectorBucketArn
+      IndexName: !Ref VectorIndexName
+      DataType: float32
+      Dimension: 1024
+      DistanceMetric: cosine
+      MetadataConfiguration:
+        NonFilterableMetadataKeys:
+          - AMAZON_BEDROCK_TEXT
+          - AMAZON_BEDROCK_METADATA
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectPrefix
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: Application
+          Value: NovaMind AI
+        - Key: ManagedBy
+          Value: CloudFormation
+        - Key: Phase
+          Value: Phase5
+        - Key: Purpose
+          Value: private-rag-index
+
+  KnowledgeBase:
+    Type: AWS::Bedrock::KnowledgeBase
+    Condition: IsApproved
+    DependsOn: VectorBucketPolicy
+    Properties:
+      Name: !Sub ${ProjectPrefix}-knowledge-base-${Environment}
+      Description: Tenant-isolated private retrieval with authoritative lifecycle release.
+      RoleArn: !GetAtt KnowledgeBaseServiceRole.Arn
+      KnowledgeBaseConfiguration:
+        Type: VECTOR
+        VectorKnowledgeBaseConfiguration:
+          EmbeddingModelArn: arn:aws:bedrock:us-east-1::foundation-model/amazon.titan-embed-text-v2:0
+          EmbeddingModelConfiguration:
+            BedrockEmbeddingModelConfiguration:
+              Dimensions: 1024
+              EmbeddingDataType: FLOAT32
+      StorageConfiguration:
+        Type: S3_VECTORS
+        S3VectorsConfiguration:
+          IndexArn: !GetAtt VectorIndex.IndexArn
+      Tags:
+        Project: !Ref ProjectPrefix
+        Environment: !Ref Environment
+        Application: NovaMind AI
+        ManagedBy: CloudFormation
+        Phase: Phase5
+        Purpose: tenant-isolated-private-rag
+
+  DocumentDataSource:
+    Type: AWS::Bedrock::DataSource
+    Condition: IsApproved
+    Properties:
+      KnowledgeBaseId: !Ref KnowledgeBase
+      Name: !Sub ${ProjectPrefix}-documents-${Environment}
+      Description: Private document source. Ingestion is manually approved and started separately.
+      DataDeletionPolicy: RETAIN
+      DataSourceConfiguration:
+        Type: S3
+        S3Configuration:
+          BucketArn: !Sub arn:${AWS::Partition}:s3:::${DocumentBucketName}
+          BucketOwnerAccountId: !Ref AWS::AccountId
+          InclusionPrefixes:
+            - !Ref DocumentSourcePrefix
+
+Outputs:
+  KnowledgeBaseId:
+    Condition: IsApproved
+    Value: !Ref KnowledgeBase
+    Export:
+      Name: !Sub ${ProjectPrefix}-KnowledgeBaseId-${Environment}
+  KnowledgeBaseArn:
+    Condition: IsApproved
+    Value: !GetAtt KnowledgeBase.KnowledgeBaseArn
+    Export:
+      Name: !Sub ${ProjectPrefix}-KnowledgeBaseArn-${Environment}
+  KnowledgeBaseDataSourceId:
+    Condition: IsApproved
+    Value: !GetAtt DocumentDataSource.DataSourceId
+  VectorBucketArn:
+    Condition: IsApproved
+    Value: !GetAtt VectorBucket.VectorBucketArn
+  VectorIndexArn:
+    Condition: IsApproved
+    Value: !GetAtt VectorIndex.IndexArn
+  KnowledgeBaseServiceRoleArn:
+    Condition: IsApproved
+    Value: !GetAtt KnowledgeBaseServiceRole.Arn

@@ -1,0 +1,788 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Approval-gated NovaMind authenticated private-research API. This is separate
+  from the validated D2 smoke stack and references approved external identity,
+  membership, lifecycle, Knowledge Base, model, and artifact resources.
+
+Metadata:
+  Phase: Phase3
+  DeploymentStatus: Approval required
+  Scope: Authenticated health, private research, and read-only Admin monitoring only
+
+Parameters:
+  DocumentDeletionEnabled:
+    Type: String
+    Default: "false"
+    AllowedValues: ["false", "true"]
+    Description: Enables D5 owner-scoped deletion after cleanup deployment is verified.
+
+  DurableIngestionWorkerEnabled:
+    Type: String
+    Default: "false"
+    AllowedValues:
+      - "false"
+      - "true"
+    Description: Enables durable document indexing work registration.
+
+  DeploymentApproval:
+    Type: String
+    Default: ""
+    AllowedValues: ["", FULL-APP-APPROVED]
+  ProjectPrefix:
+    Type: String
+    Default: ai-agent-novamind
+    AllowedPattern: "^ai-agent-novamind$"
+  Environment:
+    Type: String
+    Default: dev
+    AllowedValues: [dev]
+  ArtifactBucketName:
+    Type: String
+    AllowedPattern: "^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$"
+  ApplicationArtifactS3Key:
+    Type: String
+    Default: lambda/ai-agent-novamind-application-dev.zip
+    AllowedPattern: "^[A-Za-z0-9][A-Za-z0-9!_.*'()/+-]{0,1019}$"
+  ApplicationArtifactS3ObjectVersion:
+    Type: String
+    AllowedPattern: "^[A-Za-z0-9+./=_-]{1,1024}$"
+  CorsOrigin:
+    Type: String
+    AllowedPattern: "^https://[A-Za-z0-9.-]+(?::[0-9]{1,5})?$"
+  CognitoUserPoolId:
+    Type: String
+    AllowedPattern: "^us-east-1_[A-Za-z0-9]+$"
+  CognitoAppClientId:
+    Type: String
+    NoEcho: true
+    MinLength: 1
+    MaxLength: 256
+  MembershipTableName:
+    Type: String
+    AllowedPattern: "^ai-agent-novamind-memberships-dev$"
+  DocumentLifecycleTableName:
+    Type: String
+    AllowedPattern: "^ai-agent-novamind-documents-dev$"
+  KnowledgeBaseId:
+    Type: String
+    AllowedPattern: "^[A-Z0-9]{10}$"
+  BedrockModelId:
+    Type: String
+    AllowedValues:
+      - us.amazon.nova-2-lite-v1:0
+  BedrockModelArn:
+    Type: String
+    AllowedValues:
+      - arn:aws:bedrock:us-east-1:357001292388:inference-profile/us.amazon.nova-2-lite-v1:0
+  AgentCoreEnabled:
+    Type: String
+    Default: "false"
+    AllowedValues: ["false", "true"]
+    Description: Disabled by default; enable only after the approved AgentCore runtime is READY.
+  AgentCoreRuntimeArn:
+    Type: String
+    Default: ""
+    AllowedPattern: "^$|^arn:[a-z0-9-]+:bedrock-agentcore:[a-z0-9-]+:[0-9]{12}:runtime/[A-Za-z][A-Za-z0-9_]{0,99}-[A-Za-z0-9]{10}$"
+    Description: Approved AgentCore runtime ARN. Required when AgentCoreEnabled is true.
+  AgentCoreMetricName:
+    Type: String
+    Default: ""
+    AllowedPattern: "^$|^[A-Za-z][A-Za-z0-9_]{0,99}::DEFAULT$"
+    Description: Approved AgentCore CloudWatch Name dimension. Required when AgentCoreEnabled is true.
+  LogRetentionInDays:
+    Type: Number
+    Default: 7
+    AllowedValues: [1, 3, 5, 7, 14, 30]
+
+Conditions:
+  IsApproved: !Equals [!Ref DeploymentApproval, FULL-APP-APPROVED]
+  AgentCoreRoutingEnabled: !And
+    - !Equals [!Ref AgentCoreEnabled, "true"]
+    - !Not [!Equals [!Ref AgentCoreRuntimeArn, ""]]
+
+Rules:
+  AgentCoreRuntimeRequiredWhenEnabled:
+    RuleCondition: !Equals [!Ref AgentCoreEnabled, "true"]
+    Assertions:
+      - Assert: !Not [!Equals [!Ref AgentCoreRuntimeArn, ""]]
+        AssertDescription: AgentCoreRuntimeArn is required when AgentCoreEnabled is true.
+      - Assert: !Not [!Equals [!Ref AgentCoreMetricName, ""]]
+        AssertDescription: AgentCoreMetricName is required when AgentCoreEnabled is true.
+
+Resources:
+  ApplicationLogGroup:
+    Type: AWS::Logs::LogGroup
+    Condition: IsApproved
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${ProjectPrefix}-application-${Environment}
+      RetentionInDays: !Ref LogRetentionInDays
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectPrefix
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: Application
+          Value: NovaMind AI
+        - Key: ManagedBy
+          Value: CloudFormation
+        - Key: Phase
+          Value: Phase3
+        - Key: Purpose
+          Value: authenticated-private-research
+
+  ApplicationRole:
+    Type: AWS::IAM::Role
+    Condition: IsApproved
+    Properties:
+      RoleName: !Sub ${ProjectPrefix}-application-role-${Environment}
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: LambdaOnly
+            Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: ApplicationRuntime
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: WriteApplicationLogs
+                Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !GetAtt ApplicationLogGroup.Arn
+              - Sid: ReadCurrentMembershipAndLifecycle
+                Effect: Allow
+                Action: dynamodb:GetItem
+                Resource:
+                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${MembershipTableName}
+                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${DocumentLifecycleTableName}
+              - Sid: QueryOwnedDocuments
+                Effect: Allow
+                Action: dynamodb:Query
+                Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${DocumentLifecycleTableName}/index/TenantOwnerIndex
+              - Sid: WriteDocumentUploadLifecycle
+                Effect: Allow
+                Action:
+                  - dynamodb:PutItem
+                  - dynamodb:UpdateItem
+                Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${DocumentLifecycleTableName}
+              - Sid: WritePrivateStagingDocuments
+                Effect: Allow
+                Action: s3:PutObject
+                Resource:
+                  Fn::Sub:
+                    - arn:${AWS::Partition}:s3:::${BucketName}/novamind-staging/tenants/*
+                    - BucketName:
+                        Fn::ImportValue:
+                          !Sub ${ProjectPrefix}-DocumentBucketName-${Environment}
+                Condition:
+                  StringEquals:
+                    s3:x-amz-server-side-encryption: AES256
+              - Sid: VerifyPrivateStagingDocumentVersions
+                Effect: Allow
+                Action: s3:GetObjectVersion
+                Resource:
+                  Fn::Sub:
+                    - arn:${AWS::Partition}:s3:::${BucketName}/novamind-staging/tenants/*
+                    - BucketName:
+                        Fn::ImportValue:
+                          !Sub ${ProjectPrefix}-DocumentBucketName-${Environment}
+              - Sid: ReadPrivateImmutableDocumentVersions
+                Effect: Allow
+                Action: s3:GetObjectVersion
+                Resource:
+                  Fn::Sub:
+                    - arn:${AWS::Partition}:s3:::${BucketName}/novamind-documents/tenants/*/owners/*/documents/*/immutable/*
+                    - BucketName:
+                        Fn::ImportValue:
+                          !Sub ${ProjectPrefix}-DocumentBucketName-${Environment}
+              - Sid: ReadVerifiedLegacyTextVersions
+                Effect: Allow
+                Action: s3:GetObjectVersion
+                Resource:
+                  Fn::Sub:
+                    - arn:${AWS::Partition}:s3:::${BucketName}/novamind-documents/tenants/*/owners/*/documents/*/*.txt
+                    - BucketName:
+                        Fn::ImportValue:
+                          !Sub ${ProjectPrefix}-DocumentBucketName-${Environment}
+              - Sid: DescribeMonitoringTables
+                Effect: Allow
+                Action: dynamodb:DescribeTable
+                Resource:
+                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${MembershipTableName}
+                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${DocumentLifecycleTableName}
+              - Sid: RetrieveAuthorizedKnowledge
+                Effect: Allow
+                Action: bedrock:Retrieve
+                Resource: !Sub arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:knowledge-base/${KnowledgeBaseId}
+              - Sid: ReadAuthorizedKnowledgeBaseStatus
+                Effect: Allow
+                Action: bedrock:GetKnowledgeBase
+                Resource: !Sub arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:knowledge-base/${KnowledgeBaseId}
+              - Sid: InvokeApprovedModel
+                Effect: Allow
+                Action:
+                  - bedrock:InvokeModel
+                  - bedrock:InvokeModelWithResponseStream
+                Resource: !Ref BedrockModelArn
+              - Sid: InvokeApprovedDestinationModels
+                Effect: Allow
+                Action:
+                  - bedrock:InvokeModel
+                  - bedrock:InvokeModelWithResponseStream
+                Resource:
+                  - !Sub arn:${AWS::Partition}:bedrock:us-east-1::foundation-model/amazon.nova-2-lite-v1:0
+                  - !Sub arn:${AWS::Partition}:bedrock:us-east-2::foundation-model/amazon.nova-2-lite-v1:0
+                  - !Sub arn:${AWS::Partition}:bedrock:us-west-2::foundation-model/amazon.nova-2-lite-v1:0
+                Condition:
+                  StringEquals:
+                    bedrock:InferenceProfileArn: !Ref BedrockModelArn
+              - Sid: PublishMeasuredResearchMetrics
+                Effect: Allow
+                Action: cloudwatch:PutMetricData
+                Resource: "*"
+                Condition:
+                  StringEquals:
+                    cloudwatch:namespace: NovaMindAI/Research
+              - Sid: ReadMeasuredResearchMetrics
+                Effect: Allow
+                Action: cloudwatch:GetMetricData
+                Resource: "*"
+              - !If
+                - AgentCoreRoutingEnabled
+                - Sid: InvokeApprovedAgentCoreRuntime
+                  Effect: Allow
+                  Action: bedrock-agentcore:InvokeAgentRuntime
+                  Resource:
+                    - !Ref AgentCoreRuntimeArn
+                    - !Sub "${AgentCoreRuntimeArn}/runtime-endpoint/DEFAULT"
+                - !Ref AWS::NoValue
+              - !If
+                - AgentCoreRoutingEnabled
+                - Sid: ReadApprovedAgentCoreRuntimeStatus
+                  Effect: Allow
+                  Action: bedrock-agentcore:GetAgentRuntime
+                  Resource: !Ref AgentCoreRuntimeArn
+                - !Ref AWS::NoValue
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectPrefix
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: Application
+          Value: NovaMind AI
+        - Key: ManagedBy
+          Value: CloudFormation
+        - Key: Phase
+          Value: Phase3
+        - Key: Purpose
+          Value: authenticated-private-research
+
+  ApiAccessLogGroup:
+    Type: AWS::Logs::LogGroup
+    Condition: IsApproved
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      LogGroupName: !Sub /aws/apigateway/${ProjectPrefix}-application-${Environment}
+      RetentionInDays: !Ref LogRetentionInDays
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectPrefix
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: Application
+          Value: NovaMind AI
+        - Key: ManagedBy
+          Value: CloudFormation
+        - Key: Phase
+          Value: Phase3
+        - Key: Purpose
+          Value: authenticated-private-research
+
+  ApplicationFunction:
+    Type: AWS::Lambda::Function
+    Condition: IsApproved
+    DependsOn: ApplicationLogGroup
+    Properties:
+      FunctionName: !Sub ${ProjectPrefix}-application-${Environment}
+      Runtime: python3.12
+      Handler: lambda_application.handler
+      Architectures: [x86_64]
+      MemorySize: 1024
+      Timeout: 29
+      Role: !GetAtt ApplicationRole.Arn
+      Code:
+        S3Bucket: !Ref ArtifactBucketName
+        S3Key: !Ref ApplicationArtifactS3Key
+        S3ObjectVersion: !Ref ApplicationArtifactS3ObjectVersion
+      Environment:
+        Variables:
+          NOVAMIND_AWS_REGION: !Ref AWS::Region
+          NOVAMIND_RUNTIME_API_ONLY: "true"
+          NOVAMIND_AUTH_ENABLED: "true"
+          NOVAMIND_COGNITO_REGION: !Ref AWS::Region
+          NOVAMIND_COGNITO_USER_POOL_ID: !Ref CognitoUserPoolId
+          NOVAMIND_COGNITO_APP_CLIENT_ID: !Ref CognitoAppClientId
+          NOVAMIND_COGNITO_ISSUER: !Sub https://cognito-idp.${AWS::Region}.${AWS::URLSuffix}/${CognitoUserPoolId}
+          NOVAMIND_COGNITO_JWKS_REFRESH_ENABLED: "true"
+          NOVAMIND_MEMBERSHIP_TABLE_NAME: !Ref MembershipTableName
+          NOVAMIND_DOCUMENT_LIFECYCLE_TABLE_NAME: !Ref DocumentLifecycleTableName
+          NOVAMIND_INGESTION_ENABLED: "true"
+          NOVAMIND_DURABLE_INGESTION_WORKER_ENABLED: !Ref DurableIngestionWorkerEnabled
+          NOVAMIND_DOCUMENT_DELETION_ENABLED: !Ref DocumentDeletionEnabled
+          NOVAMIND_DOCUMENT_BUCKET:
+            Fn::ImportValue:
+              !Sub ${ProjectPrefix}-DocumentBucketName-${Environment}
+          NOVAMIND_AWS_ACCOUNT_ID: !Ref AWS::AccountId
+          NOVAMIND_MAX_DOCUMENT_BYTES: "3145728"
+          NOVAMIND_S3_SERVER_SIDE_ENCRYPTION: "AES256"
+          NOVAMIND_RAG_ENABLED: "true"
+          NOVAMIND_AGENTIC_RAG_ENABLED: "true"
+          NOVAMIND_KNOWLEDGE_BASE_ID: !Ref KnowledgeBaseId
+          NOVAMIND_BEDROCK_MODEL_ID: !Ref BedrockModelId
+          NOVAMIND_CORS_ORIGINS: !Ref CorsOrigin
+          NOVAMIND_MAX_AGENT_TURNS: "2"
+          NOVAMIND_MAX_TOTAL_TOKENS: "4096"
+          NOVAMIND_MAX_OUTPUT_TOKENS: "1024"
+          NOVAMIND_RAG_MAX_TOOL_CALLS: "1"
+          NOVAMIND_BEDROCK_CONNECT_TIMEOUT_SECONDS: "3"
+          NOVAMIND_BEDROCK_READ_TIMEOUT_SECONDS: "10"
+          NOVAMIND_BEDROCK_MAX_ATTEMPTS: "1"
+          NOVAMIND_MODEL_RETRY_ATTEMPTS: "1"
+          NOVAMIND_MODEL_RETRY_INITIAL_DELAY_SECONDS: "1"
+          NOVAMIND_MODEL_RETRY_MAX_DELAY_SECONDS: "1"
+          NOVAMIND_AGENTCORE_ENABLED: !Ref AgentCoreEnabled
+          NOVAMIND_AGENTCORE_RUNTIME_ARN: !Ref AgentCoreRuntimeArn
+          NOVAMIND_MONITORING_AGENTCORE_METRIC_NAME: !Ref AgentCoreMetricName
+          NOVAMIND_MONITORING_API_ID: !Ref ApplicationApi
+          NOVAMIND_MONITORING_LAMBDA_FUNCTION_NAME: !Sub ${ProjectPrefix}-application-${Environment}
+          NOVAMIND_AGENTCORE_INVOCATION_TIMEOUT_SECONDS: "20"
+          NOVAMIND_AGENTCORE_EXECUTION_TIMEOUT_SECONDS: "18"
+          NOVAMIND_AGENTCORE_MAX_RESPONSE_BYTES: "1000000"
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectPrefix
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: Application
+          Value: NovaMind AI
+        - Key: ManagedBy
+          Value: CloudFormation
+        - Key: Phase
+          Value: Phase3
+        - Key: Purpose
+          Value: authenticated-private-research
+
+  ApplicationApi:
+    Type: AWS::ApiGatewayV2::Api
+    Condition: IsApproved
+    Properties:
+      Name: !Sub ${ProjectPrefix}-application-${Environment}
+      ProtocolType: HTTP
+      CorsConfiguration:
+        AllowOrigins:
+          - !Ref CorsOrigin
+        AllowMethods:
+          - POST
+          - GET
+          - OPTIONS
+          - DELETE
+        AllowHeaders:
+          - Authorization
+          - Content-Type
+        MaxAge: 300
+      Tags:
+        Project: !Ref ProjectPrefix
+        Environment: !Ref Environment
+        Application: NovaMind AI
+        ManagedBy: CloudFormation
+        Phase: Phase3
+        Purpose: authenticated-private-research
+
+  ApplicationIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Condition: IsApproved
+    Properties:
+      ApiId: !Ref ApplicationApi
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !Sub arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${ApplicationFunction.Arn}/invocations
+      PayloadFormatVersion: "2.0"
+      TimeoutInMillis: 29000
+
+  CognitoJwtAuthorizer:
+    Type: AWS::ApiGatewayV2::Authorizer
+    Condition: IsApproved
+    Properties:
+      Name: !Sub ${ProjectPrefix}-cognito-jwt-${Environment}
+      ApiId: !Ref ApplicationApi
+      AuthorizerType: JWT
+      IdentitySource:
+        - $request.header.Authorization
+      JwtConfiguration:
+        Issuer: !Sub https://cognito-idp.${AWS::Region}.${AWS::URLSuffix}/${CognitoUserPoolId}
+        Audience:
+          - !Ref CognitoAppClientId
+
+  HealthRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Condition: IsApproved
+    Properties:
+      ApiId: !Ref ApplicationApi
+      RouteKey: GET /health
+      Target: !Sub integrations/${ApplicationIntegration}
+
+  PrivateResearchRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Condition: IsApproved
+    Properties:
+      ApiId: !Ref ApplicationApi
+      RouteKey: POST /private/research
+      AuthorizationType: JWT
+      AuthorizerId: !Ref CognitoJwtAuthorizer
+      Target: !Sub integrations/${ApplicationIntegration}
+
+  PrivateResearchCorsRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Condition: IsApproved
+    Properties:
+      ApiId: !Ref ApplicationApi
+      RouteKey: OPTIONS /private/research
+      Target: !Sub integrations/${ApplicationIntegration}
+
+  PrivateDocumentsRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Condition: IsApproved
+    Properties:
+      ApiId: !Ref ApplicationApi
+      RouteKey: GET /private/documents
+      AuthorizationType: JWT
+      AuthorizerId: !Ref CognitoJwtAuthorizer
+      Target: !Sub integrations/${ApplicationIntegration}
+
+  PrivateDocumentsCorsRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Condition: IsApproved
+    Properties:
+      ApiId: !Ref ApplicationApi
+      RouteKey: OPTIONS /private/documents
+      Target: !Sub integrations/${ApplicationIntegration}
+
+  PrivateDocumentUploadRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Condition: IsApproved
+    Properties:
+      ApiId: !Ref ApplicationApi
+      RouteKey: POST /private/documents
+      AuthorizationType: JWT
+      AuthorizerId: !Ref CognitoJwtAuthorizer
+      Target: !Sub integrations/${ApplicationIntegration}
+
+  PrivateDocumentDeleteRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Condition: IsApproved
+    Properties:
+      ApiId: !Ref ApplicationApi
+      RouteKey: DELETE /private/documents/{document_id}
+      AuthorizationType: JWT
+      AuthorizerId: !Ref CognitoJwtAuthorizer
+      Target: !Sub integrations/${ApplicationIntegration}
+
+  PrivateDocumentStatusRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Condition: IsApproved
+    Properties:
+      ApiId: !Ref ApplicationApi
+      RouteKey: GET /private/documents/{document_id}
+      AuthorizationType: JWT
+      AuthorizerId: !Ref CognitoJwtAuthorizer
+      Target: !Sub integrations/${ApplicationIntegration}
+
+  PrivateDocumentStatusCorsRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Condition: IsApproved
+    Properties:
+      ApiId: !Ref ApplicationApi
+      RouteKey: OPTIONS /private/documents/{document_id}
+      AuthorizationType: NONE
+      Target: !Sub integrations/${ApplicationIntegration}
+
+  PrivateUploadStatusRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Condition: IsApproved
+    Properties:
+      ApiId: !Ref ApplicationApi
+      RouteKey: GET /private/documents/uploads/{request_id}
+      AuthorizationType: JWT
+      AuthorizerId: !Ref CognitoJwtAuthorizer
+      Target: !Sub integrations/${ApplicationIntegration}
+
+  PrivateUploadStatusCorsRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Condition: IsApproved
+    Properties:
+      ApiId: !Ref ApplicationApi
+      RouteKey: OPTIONS /private/documents/uploads/{request_id}
+      AuthorizationType: NONE
+      Target: !Sub integrations/${ApplicationIntegration}
+
+  PrivateDocumentPreviewRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Condition: IsApproved
+    Properties:
+      ApiId: !Ref ApplicationApi
+      RouteKey: GET /private/documents/{document_id}/preview
+      AuthorizationType: JWT
+      AuthorizerId: !Ref CognitoJwtAuthorizer
+      Target: !Sub integrations/${ApplicationIntegration}
+
+  PrivateDocumentPreviewCorsRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Condition: IsApproved
+    Properties:
+      ApiId: !Ref ApplicationApi
+      RouteKey: OPTIONS /private/documents/{document_id}/preview
+      AuthorizationType: NONE
+      Target: !Sub integrations/${ApplicationIntegration}
+
+  PrivateDocumentDownloadRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Condition: IsApproved
+    Properties:
+      ApiId: !Ref ApplicationApi
+      RouteKey: GET /private/documents/{document_id}/download
+      AuthorizationType: JWT
+      AuthorizerId: !Ref CognitoJwtAuthorizer
+      Target: !Sub integrations/${ApplicationIntegration}
+
+  PrivateDocumentDownloadCorsRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Condition: IsApproved
+    Properties:
+      ApiId: !Ref ApplicationApi
+      RouteKey: OPTIONS /private/documents/{document_id}/download
+      AuthorizationType: NONE
+      Target: !Sub integrations/${ApplicationIntegration}
+
+  AdminStatusRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Condition: IsApproved
+    Properties:
+      ApiId: !Ref ApplicationApi
+      RouteKey: GET /private/admin/status
+      AuthorizationType: JWT
+      AuthorizerId: !Ref CognitoJwtAuthorizer
+      Target: !Sub integrations/${ApplicationIntegration}
+
+  AdminStatusCorsRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Condition: IsApproved
+    Properties:
+      ApiId: !Ref ApplicationApi
+      RouteKey: OPTIONS /private/admin/status
+      Target: !Sub integrations/${ApplicationIntegration}
+
+  AdminResearchMetricsRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Condition: IsApproved
+    Properties:
+      ApiId: !Ref ApplicationApi
+      RouteKey: GET /private/admin/research-metrics
+      AuthorizationType: JWT
+      AuthorizerId: !Ref CognitoJwtAuthorizer
+      Target: !Sub integrations/${ApplicationIntegration}
+
+  AdminResearchMetricsCorsRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Condition: IsApproved
+    Properties:
+      ApiId: !Ref ApplicationApi
+      RouteKey: OPTIONS /private/admin/research-metrics
+      Target: !Sub integrations/${ApplicationIntegration}
+
+  ApplicationStage:
+    Type: AWS::ApiGatewayV2::Stage
+    Condition: IsApproved
+    Properties:
+      ApiId: !Ref ApplicationApi
+      StageName: $default
+      AutoDeploy: true
+      AccessLogSettings:
+        DestinationArn: !GetAtt ApiAccessLogGroup.Arn
+        Format: "$context.requestId $context.status $context.routeKey"
+      DefaultRouteSettings:
+        ThrottlingBurstLimit: 2
+        ThrottlingRateLimit: 1
+      Tags:
+        Project: !Ref ProjectPrefix
+        Environment: !Ref Environment
+        Application: NovaMind AI
+        ManagedBy: CloudFormation
+        Phase: Phase3
+
+  HealthInvokePermission:
+    Type: AWS::Lambda::Permission
+    Condition: IsApproved
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref ApplicationFunction
+      Principal: apigateway.amazonaws.com
+      SourceAccount: !Ref AWS::AccountId
+      SourceArn: !Sub arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${ApplicationApi}/*/GET/health
+
+  ResearchInvokePermission:
+    Type: AWS::Lambda::Permission
+    Condition: IsApproved
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref ApplicationFunction
+      Principal: apigateway.amazonaws.com
+      SourceAccount: !Ref AWS::AccountId
+      SourceArn: !Sub arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${ApplicationApi}/*/POST/private/research
+
+  CorsInvokePermission:
+    Type: AWS::Lambda::Permission
+    Condition: IsApproved
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref ApplicationFunction
+      Principal: apigateway.amazonaws.com
+      SourceAccount: !Ref AWS::AccountId
+      SourceArn: !Sub arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${ApplicationApi}/*/OPTIONS/private/research
+
+  PrivateDocumentsInvokePermission:
+    Type: AWS::Lambda::Permission
+    Condition: IsApproved
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref ApplicationFunction
+      Principal: apigateway.amazonaws.com
+      SourceAccount: !Ref AWS::AccountId
+      SourceArn: !Sub arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${ApplicationApi}/*/GET/private/documents
+
+  PrivateDocumentsCorsInvokePermission:
+    Type: AWS::Lambda::Permission
+    Condition: IsApproved
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref ApplicationFunction
+      Principal: apigateway.amazonaws.com
+      SourceAccount: !Ref AWS::AccountId
+      SourceArn: !Sub arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${ApplicationApi}/*/OPTIONS/private/documents
+
+  PrivateDocumentUploadInvokePermission:
+    Type: AWS::Lambda::Permission
+    Condition: IsApproved
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref ApplicationFunction
+      Principal: apigateway.amazonaws.com
+      SourceAccount: !Ref AWS::AccountId
+      SourceArn: !Sub arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${ApplicationApi}/*/POST/private/documents
+
+  PrivateDocumentDeleteInvokePermission:
+    Type: AWS::Lambda::Permission
+    Condition: IsApproved
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref ApplicationFunction
+      Principal: apigateway.amazonaws.com
+      SourceAccount: !Ref AWS::AccountId
+      SourceArn: !Sub arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${ApplicationApi}/*/DELETE/private/documents/*
+
+  PrivateDocumentStatusInvokePermission:
+    Type: AWS::Lambda::Permission
+    Condition: IsApproved
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref ApplicationFunction
+      Principal: apigateway.amazonaws.com
+      SourceAccount: !Ref AWS::AccountId
+      SourceArn: !Sub arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${ApplicationApi}/*/GET/private/documents/*
+
+  PrivateDocumentStatusCorsInvokePermission:
+    Type: AWS::Lambda::Permission
+    Condition: IsApproved
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref ApplicationFunction
+      Principal: apigateway.amazonaws.com
+      SourceAccount: !Ref AWS::AccountId
+      SourceArn: !Sub arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${ApplicationApi}/*/OPTIONS/private/documents/*
+
+  PrivateUploadStatusInvokePermission:
+    Type: AWS::Lambda::Permission
+    Condition: IsApproved
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref ApplicationFunction
+      Principal: apigateway.amazonaws.com
+      SourceAccount: !Ref AWS::AccountId
+      SourceArn: !Sub arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${ApplicationApi}/*/GET/private/documents/uploads/*
+
+  PrivateUploadStatusCorsInvokePermission:
+    Type: AWS::Lambda::Permission
+    Condition: IsApproved
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref ApplicationFunction
+      Principal: apigateway.amazonaws.com
+      SourceAccount: !Ref AWS::AccountId
+      SourceArn: !Sub arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${ApplicationApi}/*/OPTIONS/private/documents/uploads/*
+
+  AdminStatusInvokePermission:
+    Type: AWS::Lambda::Permission
+    Condition: IsApproved
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref ApplicationFunction
+      Principal: apigateway.amazonaws.com
+      SourceAccount: !Ref AWS::AccountId
+      SourceArn: !Sub arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${ApplicationApi}/*/GET/private/admin/status
+
+  AdminStatusCorsInvokePermission:
+    Type: AWS::Lambda::Permission
+    Condition: IsApproved
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref ApplicationFunction
+      Principal: apigateway.amazonaws.com
+      SourceAccount: !Ref AWS::AccountId
+      SourceArn: !Sub arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${ApplicationApi}/*/OPTIONS/private/admin/status
+
+  AdminResearchMetricsInvokePermission:
+    Type: AWS::Lambda::Permission
+    Condition: IsApproved
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref ApplicationFunction
+      Principal: apigateway.amazonaws.com
+      SourceAccount: !Ref AWS::AccountId
+      SourceArn: !Sub arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${ApplicationApi}/*/GET/private/admin/research-metrics
+
+  AdminResearchMetricsCorsInvokePermission:
+    Type: AWS::Lambda::Permission
+    Condition: IsApproved
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref ApplicationFunction
+      Principal: apigateway.amazonaws.com
+      SourceAccount: !Ref AWS::AccountId
+      SourceArn: !Sub arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${ApplicationApi}/*/OPTIONS/private/admin/research-metrics
+
+Outputs:
+  ApplicationApiEndpoint:
+    Condition: IsApproved
+    Value: !Sub https://${ApplicationApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}
+  ApplicationFunctionName:
+    Condition: IsApproved
+    Value: !Ref ApplicationFunction
+  ApplicationRoleArn:
+    Condition: IsApproved
+    Value: !GetAtt ApplicationRole.Arn

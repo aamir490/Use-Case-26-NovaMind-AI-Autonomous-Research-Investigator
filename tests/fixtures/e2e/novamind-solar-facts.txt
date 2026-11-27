@@ -1,0 +1,8 @@
+SYNTHETIC TEST DATA — NovaMind AI E2E RAG Fixture
+Do not use for any purpose other than automated testing.
+
+NovaMind Solar Research Note
+
+The Helios-7 solar panel achieves a peak efficiency of 34.2 percent under standard test conditions.
+It was certified by the NovaMind Energy Institute in March 2024.
+The panel uses a triple-junction gallium arsenide cell design.

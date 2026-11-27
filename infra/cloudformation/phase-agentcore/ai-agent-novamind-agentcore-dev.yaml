@@ -1,0 +1,252 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Approval-gated NovaMind AgentCore Runtime. It uses a digest-pinned ARM64
+  image, a least-privilege execution role, and a fail-closed resource policy.
+
+Metadata:
+  Phase: AgentCore
+  DeploymentStatus: Separate approval required
+  Scope: AgentCore Runtime, execution role, and runtime invocation policy only
+  ApplicationIntegration: Phase 3 feature flag remains disabled by default
+
+Parameters:
+  DeploymentApproval:
+    Type: String
+    Default: ""
+    AllowedValues: ["", AGENTCORE-APPROVED]
+  ProjectPrefix:
+    Type: String
+    Default: ai-agent-novamind
+    AllowedPattern: "^ai-agent-novamind$"
+  Environment:
+    Type: String
+    Default: dev
+    AllowedValues: [dev]
+  AgentCoreImageUri:
+    Type: String
+    Default: >-
+      357001292388.dkr.ecr.us-east-1.amazonaws.com/ai-agent-novamind-agentcore-dev@sha256:50a98e336b5e93f8f98edcf2cd77d708ea4db5432251f005430fc95d6aa86615
+    AllowedValues:
+      - >-
+        357001292388.dkr.ecr.us-east-1.amazonaws.com/ai-agent-novamind-agentcore-dev@sha256:50a98e336b5e93f8f98edcf2cd77d708ea4db5432251f005430fc95d6aa86615
+      - >-
+        357001292388.dkr.ecr.us-east-1.amazonaws.com/ai-agent-novamind-agentcore-dev@sha256:d3e42e69838f5abb4c99bb0fdeb060f2d6a5288892515dbfb0a3ec23f1c7b119
+      - "357001292388.dkr.ecr.us-east-1.amazonaws.com/ai-agent-novamind-agentcore-dev@sha256:3f60972304acf60e79d9d93602d914998aa4aa0f81399b2c7ca8c46784c1a2ed"
+  ApplicationRoleArn:
+    Type: String
+    AllowedValues:
+      - arn:aws:iam::357001292388:role/ai-agent-novamind-application-role-dev
+    Description: Existing Phase 3 Lambda execution role permitted to invoke the runtime.
+  CognitoUserPoolId:
+    Type: String
+    AllowedPattern: "^us-east-1_[A-Za-z0-9]+$"
+  CognitoAppClientId:
+    Type: String
+    NoEcho: true
+    MinLength: 1
+    MaxLength: 256
+  MembershipTableName:
+    Type: String
+    AllowedPattern: "^ai-agent-novamind-memberships-dev$"
+  DocumentLifecycleTableName:
+    Type: String
+    AllowedPattern: "^ai-agent-novamind-documents-dev$"
+  KnowledgeBaseId:
+    Type: String
+    AllowedPattern: "^[A-Z0-9]{10}$"
+  BedrockModelId:
+    Type: String
+    AllowedValues:
+      - us.amazon.nova-2-lite-v1:0
+  BedrockModelArn:
+    Type: String
+    AllowedValues:
+      - arn:aws:bedrock:us-east-1:357001292388:inference-profile/us.amazon.nova-2-lite-v1:0
+
+Conditions:
+  IsApproved: !Equals [!Ref DeploymentApproval, AGENTCORE-APPROVED]
+
+Resources:
+  AgentCoreExecutionRole:
+    Type: AWS::IAM::Role
+    Condition: IsApproved
+    Properties:
+      RoleName: !Sub ${ProjectPrefix}-agentcore-role-${Environment}
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: AgentCoreRuntimeOnly
+            Effect: Allow
+            Principal:
+              Service: bedrock-agentcore.amazonaws.com
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+              ArnLike:
+                aws:SourceArn: !Sub arn:${AWS::Partition}:bedrock-agentcore:${AWS::Region}:${AWS::AccountId}:*
+      Policies:
+        - PolicyName: AgentCoreRuntimeExecution
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: PullOnlyApprovedRuntimeImage
+                Effect: Allow
+                Action:
+                  - ecr:BatchGetImage
+                  - ecr:GetDownloadUrlForLayer
+                Resource: !Sub arn:${AWS::Partition}:ecr:${AWS::Region}:${AWS::AccountId}:repository/${ProjectPrefix}-agentcore-${Environment}
+              - Sid: GetEcrAuthorizationToken
+                Effect: Allow
+                Action: ecr:GetAuthorizationToken
+                Resource: "*"
+              - Sid: CreateAndDescribeAgentCoreLogs
+                Effect: Allow
+                Action:
+                  - logs:CreateLogGroup
+                  - logs:DescribeLogStreams
+                Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/bedrock-agentcore/runtimes/*
+              - Sid: DescribeAgentCoreLogGroups
+                Effect: Allow
+                Action: logs:DescribeLogGroups
+                Resource: "*"
+              - Sid: WriteAgentCoreRuntimeLogs
+                Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/bedrock-agentcore/runtimes/*:log-stream:*
+              - Sid: PublishAgentCoreMetrics
+                Effect: Allow
+                Action: cloudwatch:PutMetricData
+                Resource: "*"
+                Condition:
+                  StringEquals:
+                    cloudwatch:namespace: bedrock-agentcore
+              - Sid: PublishPrivateRagMetrics
+                Effect: Allow
+                Action: cloudwatch:PutMetricData
+                Resource: "*"
+                Condition:
+                  StringEquals:
+                    cloudwatch:namespace: NovaMindAI/Research
+              - Sid: SendAgentCoreTraces
+                Effect: Allow
+                Action:
+                  - xray:PutTraceSegments
+                  - xray:PutTelemetryRecords
+                  - xray:GetSamplingRules
+                  - xray:GetSamplingTargets
+                Resource: "*"
+              - Sid: ReadCurrentMembershipAndLifecycle
+                Effect: Allow
+                Action: dynamodb:GetItem
+                Resource:
+                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${MembershipTableName}
+                  - !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${DocumentLifecycleTableName}
+              - Sid: RetrieveAuthorizedKnowledge
+                Effect: Allow
+                Action: bedrock:Retrieve
+                Resource: !Sub arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:knowledge-base/${KnowledgeBaseId}
+              - Sid: InvokeApprovedModel
+                Effect: Allow
+                Action:
+                  - bedrock:InvokeModel
+                  - bedrock:InvokeModelWithResponseStream
+                Resource: !Ref BedrockModelArn
+              - Sid: InvokeApprovedDestinationModels
+                Effect: Allow
+                Action:
+                  - bedrock:InvokeModel
+                  - bedrock:InvokeModelWithResponseStream
+                Resource:
+                  - !Sub arn:${AWS::Partition}:bedrock:us-east-1::foundation-model/amazon.nova-2-lite-v1:0
+                  - !Sub arn:${AWS::Partition}:bedrock:us-east-2::foundation-model/amazon.nova-2-lite-v1:0
+                  - !Sub arn:${AWS::Partition}:bedrock:us-west-2::foundation-model/amazon.nova-2-lite-v1:0
+                Condition:
+                  StringEquals:
+                    bedrock:InferenceProfileArn: !Ref BedrockModelArn
+              - Sid: QueryOwnedDocumentIndex
+                Effect: Allow
+                Action: dynamodb:Query
+                Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${ProjectPrefix}-documents-${Environment}/index/TenantOwnerIndex
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectPrefix
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: Application
+          Value: NovaMind AI
+        - Key: ManagedBy
+          Value: CloudFormation
+        - Key: Phase
+          Value: AgentCore
+        - Key: Purpose
+          Value: private-agentic-rag-runtime
+
+  AgentCoreRuntime:
+    Type: AWS::BedrockAgentCore::Runtime
+    Condition: IsApproved
+    Properties:
+      # AgentCore runtime names permit underscores but reject the project-standard hyphens.
+      AgentRuntimeName: ai_agent_novamind_agentcore_dev
+      Description: Private NovaMind RAG runtime invoked only by the Phase 3 application role.
+      AgentRuntimeArtifact:
+        ContainerConfiguration:
+          ContainerUri: !Ref AgentCoreImageUri
+      RoleArn: !GetAtt AgentCoreExecutionRole.Arn
+      NetworkConfiguration:
+        NetworkMode: PUBLIC
+      ProtocolConfiguration: HTTP
+      EnvironmentVariables:
+        NOVAMIND_AWS_REGION: !Ref AWS::Region
+        NOVAMIND_AUTH_ENABLED: "true"
+        NOVAMIND_COGNITO_REGION: !Ref AWS::Region
+        NOVAMIND_COGNITO_USER_POOL_ID: !Ref CognitoUserPoolId
+        NOVAMIND_COGNITO_APP_CLIENT_ID: !Ref CognitoAppClientId
+        NOVAMIND_COGNITO_ISSUER: !Sub https://cognito-idp.${AWS::Region}.${AWS::URLSuffix}/${CognitoUserPoolId}
+        NOVAMIND_MEMBERSHIP_TABLE_NAME: !Ref MembershipTableName
+        NOVAMIND_DOCUMENT_LIFECYCLE_TABLE_NAME: !Ref DocumentLifecycleTableName
+        NOVAMIND_RAG_ENABLED: "true"
+        NOVAMIND_AGENTIC_RAG_ENABLED: "true"
+        NOVAMIND_AGENTCORE_ENABLED: "true"
+        NOVAMIND_KNOWLEDGE_BASE_ID: !Ref KnowledgeBaseId
+        NOVAMIND_BEDROCK_MODEL_ID: !Ref BedrockModelId
+        NOVAMIND_MAX_AGENT_TURNS: "2"
+        NOVAMIND_MAX_TOTAL_TOKENS: "4096"
+        NOVAMIND_MAX_OUTPUT_TOKENS: "1024"
+        NOVAMIND_RAG_MAX_TOOL_CALLS: "1"
+        NOVAMIND_BEDROCK_CONNECT_TIMEOUT_SECONDS: "3"
+        NOVAMIND_BEDROCK_READ_TIMEOUT_SECONDS: "10"
+        NOVAMIND_BEDROCK_MAX_ATTEMPTS: "1"
+        NOVAMIND_MODEL_RETRY_ATTEMPTS: "1"
+        NOVAMIND_MODEL_RETRY_INITIAL_DELAY_SECONDS: "1"
+        NOVAMIND_MODEL_RETRY_MAX_DELAY_SECONDS: "1"
+        NOVAMIND_AGENTCORE_INVOCATION_TIMEOUT_SECONDS: "20"
+        NOVAMIND_AGENTCORE_EXECUTION_TIMEOUT_SECONDS: "18"
+        NOVAMIND_AGENTCORE_MAX_RESPONSE_BYTES: "1000000"
+      Tags:
+        Project: !Ref ProjectPrefix
+        Environment: !Ref Environment
+        Application: NovaMind AI
+        ManagedBy: CloudFormation
+        Phase: AgentCore
+        Purpose: private-agentic-rag-runtime
+
+  AgentCoreRuntimeResourcePolicy:
+    Type: AWS::BedrockAgentCore::ResourcePolicy
+    Condition: IsApproved
+    Properties:
+      ResourceArn: !GetAtt AgentCoreRuntime.AgentRuntimeArn
+      Policy: !Sub
+        - |
+          {"Version":"2012-10-17","Statement":[{"Sid":"AllowOnlyApplicationLambdaRole","Effect":"Allow","Principal":{"AWS":"${ApplicationRoleArn}"},"Action":"bedrock-agentcore:InvokeAgentRuntime","Resource":"${RuntimeArn}"},{"Sid":"DenyAllOtherRuntimeInvokers","Effect":"Deny","Principal":{"AWS":"*"},"Action":"bedrock-agentcore:InvokeAgentRuntime","Resource":"${RuntimeArn}","Condition":{"ArnNotEquals":{"aws:PrincipalArn":"${ApplicationRoleArn}"}}},{"Sid":"DenyRuntimeUserDelegation","Effect":"Deny","Principal":{"AWS":"*"},"Action":"bedrock-agentcore:InvokeAgentRuntimeForUser","Resource":"${RuntimeArn}"}]}
+        - RuntimeArn: !GetAtt AgentCoreRuntime.AgentRuntimeArn
+
+Outputs:
+  AgentCoreRuntimeArn:
+    Condition: IsApproved
+    Value: !GetAtt AgentCoreRuntime.AgentRuntimeArn
+  AgentCoreExecutionRoleArn:
+    Condition: IsApproved
+    Value: !GetAtt AgentCoreExecutionRole.Arn

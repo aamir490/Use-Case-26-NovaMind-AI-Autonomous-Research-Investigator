@@ -1,0 +1,59 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: "NOT APPROVED FOR AWS DEPLOYMENT - Phase 4B4 CloudFront frontend design scaffold"
+Metadata:
+  Phase: "4B4"
+  DeploymentStatus: "NOT APPROVED FOR AWS DEPLOYMENT"
+  ParameterSafety: "Parameters are design inputs, not verified identity or deployment authorization."
+  FrontendBucketContract: "Separate static frontend bucket; never use the private document bucket."
+  CloudFrontContract: "Origin Access Control, HTTPS-only viewer policy, restrictive cache and response security headers."
+  OriginContract: "Use an S3 REST origin compatible with CloudFront OAC; never use an S3 website endpoint."
+  BucketAccessContract: "Distribution-scoped OAC bucket policy only; Block Public Access and no anonymous S3 access."
+  SpaRoutingBlocker: "Confirm a working React production build and SPA fallback behavior before distribution configuration."
+  SpaSecurityContract: "SPA fallback must not mask API authentication failures; authenticated API responses must not receive inappropriate cache behavior."
+  SecurityHeaders: "CSP, nosniff, frame denial, referrer policy, and approved API connect source require deployment review."
+Parameters:
+  ProjectPrefix:
+    Type: String
+    Default: novamind-aiagent
+    AllowedValues: [novamind-aiagent]
+  Environment:
+    Type: String
+    AllowedValues: [dev, staging, prod]
+  AWSRegion:
+    Type: String
+    Default: us-east-1
+  AWSAccountId:
+    Type: String
+    Default: "357001292388"
+    AllowedPattern: "^[0-9]{12}$"
+  DeploymentApproval:
+    Type: String
+    Default: ""
+  AuthenticationEnabled:
+    Type: String
+    Default: "true"
+    AllowedValues: ["true", "false"]
+Rules:
+  Phase4B4NonDeployable:
+    Assertions:
+      - Assert: !Equals ["phase4b4-nondeployable", "deployment-approved"]
+        AssertDescription: "NOT APPROVED FOR AWS DEPLOYMENT. Review-only template."
+Resources:
+  FutureFrontendBucket:
+    Type: AWS::S3::Bucket
+    Metadata:
+      DeploymentBlocker: "No bucket properties until build artifact and retention review complete."
+      PublicAccessContract: "Block all public access; CloudFront OAC is the sole read path."
+      IntendedName: "novamind-aiagent-frontend-<environment>-<account-id>"
+  FutureOriginAccessControl:
+    Type: AWS::CloudFront::OriginAccessControl
+    Metadata:
+      DeploymentBlocker: "OAC settings and bucket policy require distribution review."
+  FutureFrontendDistribution:
+    Type: AWS::CloudFront::Distribution
+    Metadata:
+      DeploymentBlocker: "No origin, cache behavior, HTTPS, SPA error mapping, or custom domain properties are configured."
+  FutureFrontendBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Metadata:
+      DeploymentBlocker: "Allow only reviewed CloudFront OAC distribution access; no public principal allow."

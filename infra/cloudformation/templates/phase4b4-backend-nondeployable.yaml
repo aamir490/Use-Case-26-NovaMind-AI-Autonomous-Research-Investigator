@@ -1,0 +1,57 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: "NOT APPROVED FOR AWS DEPLOYMENT - Phase 4B4 FastAPI Lambda design scaffold"
+Metadata:
+  Phase: "4B4"
+  DeploymentStatus: "NOT APPROVED FOR AWS DEPLOYMENT"
+  ParameterSafety: "Parameters are design inputs, not verified identity or deployment authorization."
+  LambdaRuntime: "python3.12"
+  LambdaAdapterBlocker: "FastAPI-to-Lambda adapter, handler, package artifact, dependency size, and cold-start measurement are unresolved."
+  LambdaConfigurationContract: "Authentication enabled; memory and timeout selected only after measured Bedrock and package workload."
+  ReservedConcurrencyContract: "Set only after cost, downstream Bedrock quota, and throttling review."
+  LogRetentionContract: "Pre-create scoped log group with finite approved retention."
+  LogGroupOwnership: "Backend Lambda stack owns /aws/lambda/novamind-aiagent-api-<environment>; other stacks reference it only."
+Parameters:
+  ProjectPrefix:
+    Type: String
+    Default: novamind-aiagent
+    AllowedValues: [novamind-aiagent]
+  Environment:
+    Type: String
+    AllowedValues: [dev, staging, prod]
+  AWSRegion:
+    Type: String
+    Default: us-east-1
+  AWSAccountId:
+    Type: String
+    Default: "357001292388"
+    AllowedPattern: "^[0-9]{12}$"
+  DeploymentApproval:
+    Type: String
+    Default: ""
+  AuthenticationEnabled:
+    Type: String
+    Default: "true"
+    AllowedValues: ["true", "false"]
+Rules:
+  Phase4B4NonDeployable:
+    Assertions:
+      - Assert: !Equals ["phase4b4-nondeployable", "deployment-approved"]
+        AssertDescription: "NOT APPROVED FOR AWS DEPLOYMENT. Review-only template."
+Resources:
+  FutureApiLambdaRole:
+    Type: AWS::IAM::Role
+    Metadata:
+      DeploymentBlocker: "No executable permissions until model, KB, S3, DynamoDB, and log ARN scope is verified."
+      TrustContract: "lambda.amazonaws.com only; no cross-project or AdministratorAccess policy."
+  FutureApiLambdaFunction:
+    Type: AWS::Lambda::Function
+    Metadata:
+      DeploymentBlocker: "No Code, Handler, Role, or integration properties until adapter and package review complete."
+      RuntimeContract: "python3.12; no public Function URL."
+      EnvironmentContract: "Authentication enabled and non-secret configuration supplied by approved runtime configuration."
+  FutureApiLogGroup:
+    Type: AWS::Logs::LogGroup
+    Metadata:
+      DeploymentBlocker: "Finite retention must be selected before deployment; never log JWTs, document bytes, or private object keys."
+      IntendedName: "/aws/lambda/novamind-aiagent-api-<environment>"
+      OwnershipContract: "This future backend stack is the sole intended log-group owner."

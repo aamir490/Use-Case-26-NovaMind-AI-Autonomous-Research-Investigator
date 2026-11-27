@@ -1,0 +1,56 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Virtual environments
+.venv/
+venv/
+
+# Local configuration and secrets
+.env
+.env.*
+!.env.example
+
+# Build and IDE output
+build/
+dist/
+*.egg-info/
+.vscode/
+.idea/
+
+# Local reports and logs
+*.log
+reports/
+
+
+# Additional virtual environments
+.venv-*/
+
+# Review archives
+*.zip
+*.tar.gz
+*.whl
+
+# Credentials and sensitive files
+*.pem
+*.key
+*.p12
+*.pfx
+.aws/
+credentials
+*.tfstate
+*.tfstate.*
+
+# Internal deployment reports
+/aws-monitoring-metrics.txt
+/docs/phase4a/
+/docs/phase4c1/
+/docs/phase5/
+/infra/cloudformation/parameters/dev.parameters.json
+
+# Screenshots pending privacy review
+/Project_Picss/

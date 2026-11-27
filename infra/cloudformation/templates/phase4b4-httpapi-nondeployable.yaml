@@ -1,0 +1,62 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: "NOT APPROVED FOR AWS DEPLOYMENT - Phase 4B4 HTTP API design scaffold"
+Metadata:
+  Phase: "4B4"
+  DeploymentStatus: "NOT APPROVED FOR AWS DEPLOYMENT"
+  ParameterSafety: "Parameters are design inputs, not verified identity or deployment authorization."
+  IntegrationContract: "Lambda proxy integration only after FastAPI adapter/package review."
+  RouteContract: "Public GET /health; verified authentication for /private/*, POST /chat, and GET /research when auth enabled."
+  FailClosedRouteContract: "Only explicitly approved GET /health is public; /private/*, POST /chat, GET /research, and any $default/catch-all route reaching private handlers require JWT authorization and FastAPI membership validation."
+  AuthorizerContract: "Optional Cognito JWT authorizer is perimeter defense; FastAPI retains token and membership validation."
+  JwtDecisionContract: "Before deployment approve issuer, audience/client ID, required scopes, and API Gateway authorizer behavior; AuthenticationEnabled=false cannot expose sensitive routes."
+  LambdaInvokePermissionContract: "Future permission allows apigateway.amazonaws.com lambda:InvokeFunction only from approved API execution ARN and source account; no unrestricted cross-account invocation."
+  LimitsContract: "HTTP API is for short buffered requests, is not a response-streaming solution, and has a 30-second integration timeout; long-running autonomous research requires separate asynchronous jobs."
+  CORSContract: "Only approved frontend origins and Authorization/Content-Type headers."
+Parameters:
+  ProjectPrefix:
+    Type: String
+    Default: novamind-aiagent
+    AllowedValues: [novamind-aiagent]
+  Environment:
+    Type: String
+    AllowedValues: [dev, staging, prod]
+  AWSRegion:
+    Type: String
+    Default: us-east-1
+  AWSAccountId:
+    Type: String
+    Default: "357001292388"
+    AllowedPattern: "^[0-9]{12}$"
+  DeploymentApproval:
+    Type: String
+    Default: ""
+  AuthenticationEnabled:
+    Type: String
+    Default: "true"
+    AllowedValues: ["true", "false"]
+Rules:
+  Phase4B4NonDeployable:
+    Assertions:
+      - Assert: !Equals ["phase4b4-nondeployable", "deployment-approved"]
+        AssertDescription: "NOT APPROVED FOR AWS DEPLOYMENT. Review-only template."
+Resources:
+  FutureHttpApi:
+    Type: AWS::ApiGatewayV2::Api
+    Metadata:
+      DeploymentBlocker: "No public endpoint or CORS properties are configured in Phase 4B4."
+  FutureLambdaProxyIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Metadata:
+      DeploymentBlocker: "No Lambda target until adapter, permission, and timeout review complete."
+  FuturePrivateRouteAuthorizer:
+    Type: AWS::ApiGatewayV2::Authorizer
+    Metadata:
+      DeploymentBlocker: "JWT issuer, audience/client ID, and required scopes require Cognito deployment review."
+  FutureHealthRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Metadata:
+      RouteContract: "GET /health is the only intended public route."
+  FuturePrivateRoutes:
+    Type: AWS::ApiGatewayV2::Route
+    Metadata:
+      RouteContract: "POST /private/research, POST /private/documents, GET /private/admin/status require JWT and FastAPI membership checks."

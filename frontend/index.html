@@ -1,0 +1,723 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="NovaMind AI — Autonomous Research Investigator"
+    />
+    <title>NovaMind AI — Autonomous Research Investigator</title>
+    <link rel="stylesheet" href="style.css" />
+    <script src="auth.js" defer></script>
+    <script src="app.js" defer></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#main-content">Skip to main content</a>
+
+    <section class="welcome-page" id="welcomePage" aria-labelledby="welcomeTitle">
+      <header class="welcome-header">
+        <div class="welcome-brand">
+          <img class="welcome-brand-logo" src="assets/novamind-logo.png" alt="NovaMind AI logo" />
+          <span>NovaMind AI</span>
+        </div>
+        <button
+          class="icon-button"
+          id="welcomeThemeToggle"
+          type="button"
+          aria-label="Switch to light theme"
+          title="Switch theme"
+        >
+          <span aria-hidden="true">☼</span>
+        </button>
+      </header>
+
+      <main class="welcome-main" id="welcomeMain">
+        <section class="welcome-hero">
+          <div class="welcome-copy">
+            <p class="eyebrow">Private research workspace</p>
+            <h1 id="welcomeTitle">NovaMind AI <span>—</span> Autonomous Research Investigator</h1>
+            <p class="welcome-tagline">Research smarter. Investigate deeper.</p>
+            <p class="welcome-description">
+              A focused workspace for authenticated research, grounded evidence, and
+              scoped access. NovaMind AI shows only information returned by the
+              configured backend.
+            </p>
+            <ul class="welcome-highlights" aria-label="Available capabilities">
+              <li><strong>Private research</strong><span>Available only after backend authorization.</span></li>
+              <li><strong>Evidence-aware responses</strong><span>Citations appear only when the API returns them.</span></li>
+              <li><strong>Access boundaries</strong><span>Roles guide the interface; the server enforces permissions.</span></li>
+            </ul>
+          </div>
+
+          <aside class="welcome-login-card" aria-labelledby="loginChoiceTitle">
+            <p class="eyebrow">Secure sign-in</p>
+            <h2 id="loginChoiceTitle">Choose your workspace</h2>
+            <p>Both options use Cognito Authorization Code + PKCE. Your choice never grants a role.</p>
+            <div class="welcome-login-actions">
+              <button class="button button-primary" id="welcomeUserLogin" type="button">
+                Continue as User
+              </button>
+              <button class="button button-secondary" id="welcomeAdminLogin" type="button">
+                Continue as Admin
+              </button>
+            </div>
+            <p class="welcome-login-note">Access is confirmed from your signed-in identity and backend policy.</p>
+            <div class="welcome-access-denied" id="welcomeAccessDenied" role="alert" hidden></div>
+            <button class="text-button" id="welcomeSwitchAccount" type="button" hidden>
+              Sign out and switch account <span aria-hidden="true">→</span>
+            </button>
+          </aside>
+        </section>
+      </main>
+
+      <footer class="welcome-footer">
+        <p><strong>Built by Aamir</strong></p>
+        <div class="social-links" aria-label="NovaMind AI profiles">
+          <a class="social-link" href="https://github.com/aamir490" target="_blank" rel="noopener noreferrer" aria-label="NovaMind AI on GitHub">
+            <svg class="social-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M12 .5a12 12 0 0 0-3.79 23.39c.6.11.82-.26.82-.58v-2.25c-3.34.73-4.04-1.61-4.04-1.61-.55-1.4-1.33-1.77-1.33-1.77-1.09-.75.08-.74.08-.74 1.2.08 1.83 1.23 1.83 1.23 1.07 1.83 2.8 1.3 3.48.99.11-.77.42-1.3.76-1.6-2.67-.3-5.48-1.34-5.48-5.95 0-1.31.47-2.38 1.23-3.22-.12-.3-.53-1.52.12-3.17 0 0 1-.32 3.3 1.23a11.5 11.5 0 0 1 6 0c2.3-1.55 3.3-1.23 3.3-1.23.65 1.65.24 2.87.12 3.17.77.84 1.23 1.91 1.23 3.22 0 4.62-2.81 5.64-5.49 5.94.43.37.81 1.1.81 2.22v3.29c0 .32.22.69.83.57A12 12 0 0 0 12 .5Z" /></svg>
+            <span>GitHub</span>
+          </a>
+          <a class="social-link" href="https://www.linkedin.com/in/aamir-imran" target="_blank" rel="noopener noreferrer" aria-label="Aamir Imran on LinkedIn">
+            <svg class="social-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M5.43 3.5A2.43 2.43 0 1 1 .57 3.5a2.43 2.43 0 0 1 4.86 0ZM.8 8.02h4.27V21.5H.8V8.02ZM7.73 8.02h4.1v1.84h.06c.57-1.08 1.97-2.22 4.06-2.22 4.34 0 5.14 2.86 5.14 6.58v7.28h-4.27v-6.45c0-1.54-.03-3.52-2.14-3.52-2.15 0-2.47 1.67-2.47 3.41v6.56H7.94L7.73 8.02Z" /></svg>
+            <span>LinkedIn</span>
+          </a>
+        </div>
+      </footer>
+    </section>
+
+    <div class="app-shell" id="appShell" hidden>
+      <aside class="sidebar" id="appSidebar" aria-label="Primary navigation">
+        <div class="sidebar-brand">
+          <img
+            class="brand-logo"
+            src="assets/novamind-logo.png"
+            alt="NovaMind AI logo"
+          />
+          <div>
+            <p class="brand-name">NovaMind AI</p>
+            <p class="brand-subtitle">Autonomous Research Investigator</p>
+          </div>
+        </div>
+
+        <nav class="nav-section" aria-label="Workspace">
+          <p class="nav-label">Workspace</p>
+          <button class="nav-item is-active" type="button" data-view-target="overviewView">
+            <span class="nav-icon" aria-hidden="true">⌂</span>
+            <span>Overview</span>
+          </button>
+          <button class="nav-item" type="button" data-view-target="researchView">
+            <span class="nav-icon" aria-hidden="true">✧</span>
+            <span>Research Workspace</span>
+          </button>
+          <button class="nav-item" type="button" data-view-target="documentsView">
+            <span class="nav-icon" aria-hidden="true">&#9635;</span>
+            <span>Documents</span>
+          </button>
+
+          <a
+            class="nav-item nav-item-admin"
+            id="adminNavItem"
+            href="admin.html"
+            hidden
+          >
+            <span class="nav-icon" aria-hidden="true">⌘</span>
+            <span>Admin Console</span>
+          </a>
+        </nav>
+
+
+        <div class="sidebar-footer">
+          <section class="account-card" id="accountCard" aria-labelledby="accountCardTitle">
+            <div class="account-card-heading">
+              <span class="account-avatar" aria-hidden="true">◎</span>
+              <div>
+                <strong id="accountCardTitle">Session status</strong>
+                <span id="accountStatus" role="status" aria-live="polite">Not connected</span>
+              </div>
+            </div>
+            <p id="accountDetail">No authenticated browser session is active.</p>
+            <span class="account-role" id="accountRole" hidden></span>
+            <button class="button button-secondary account-action" id="signInButton" type="button">
+              Sign in
+            </button>
+            <button class="button button-secondary account-action" id="signOutButton" type="button" hidden>
+              Sign out
+            </button>
+          </section>
+          <div class="security-note">
+            <span class="status-dot" aria-hidden="true"></span>
+            <div>
+              <strong>Private by design</strong>
+              <span>Access follows your workspace policy.</span>
+            </div>
+          </div>
+          <p class="creator-credit">Built by Aamir</p>
+          <div class="social-links" aria-label="NovaMind AI profiles">
+            <a
+              class="social-link"
+              href="https://github.com/aamir490"
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="NovaMind AI on GitHub"
+            >
+              <svg
+                class="social-icon"
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+                focusable="false"
+              >
+                <path
+                  fill="currentColor"
+                  d="M12 .5a12 12 0 0 0-3.79 23.39c.6.11.82-.26.82-.58v-2.25c-3.34.73-4.04-1.61-4.04-1.61-.55-1.4-1.33-1.77-1.33-1.77-1.09-.75.08-.74.08-.74 1.2.08 1.83 1.23 1.83 1.23 1.07 1.83 2.8 1.3 3.48.99.11-.77.42-1.3.76-1.6-2.67-.3-5.48-1.34-5.48-5.95 0-1.31.47-2.38 1.23-3.22-.12-.3-.53-1.52.12-3.17 0 0 1-.32 3.3 1.23a11.5 11.5 0 0 1 6 0c2.3-1.55 3.3-1.23 3.3-1.23.65 1.65.24 2.87.12 3.17.77.84 1.23 1.91 1.23 3.22 0 4.62-2.81 5.64-5.49 5.94.43.37.81 1.1.81 2.22v3.29c0 .32.22.69.83.57A12 12 0 0 0 12 .5Z"
+                />
+              </svg>
+              <span>GitHub</span>
+            </a>
+            <a
+              class="social-link"
+              href="https://www.linkedin.com/in/aamir-imran/"
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Aamir Imran on LinkedIn"
+            >
+              <svg
+                class="social-icon"
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+                focusable="false"
+              >
+                <path
+                  fill="currentColor"
+                  d="M5.43 3.5A2.43 2.43 0 1 1 .57 3.5a2.43 2.43 0 0 1 4.86 0ZM.8 8.02h4.27V21.5H.8V8.02ZM7.73 8.02h4.1v1.84h.06c.57-1.08 1.97-2.22 4.06-2.22 4.34 0 5.14 2.86 5.14 6.58v7.28h-4.27v-6.45c0-1.54-.03-3.52-2.14-3.52-2.15 0-2.47 1.67-2.47 3.41v6.56H7.94L7.73 8.02Z"
+                />
+              </svg>
+              <span>LinkedIn</span>
+            </a>
+          </div>
+          <p class="version-label">NovaMind AI · Foundation</p>
+        </div>
+      </aside>
+
+      <div class="app-backdrop" id="appBackdrop" hidden></div>
+
+      <div class="app-frame">
+        <header class="topbar">
+          <div class="topbar-leading">
+            <button
+              class="icon-button mobile-menu-button"
+              id="mobileMenuButton"
+              type="button"
+              aria-label="Open navigation"
+              aria-controls="appSidebar"
+              aria-expanded="false"
+            >
+              <span aria-hidden="true">☰</span>
+            </button>
+            <div class="mobile-brand">
+              <img
+                class="mobile-brand-logo"
+                src="assets/novamind-logo.png"
+                alt="NovaMind AI logo"
+              />
+              <span class="mobile-brand-name">NovaMind AI</span>
+            </div>
+            <div class="breadcrumb">
+              <span class="breadcrumb-muted">Workspace</span>
+              <span class="breadcrumb-separator" aria-hidden="true">/</span>
+              <span id="currentViewLabel">Overview</span>
+            </div>
+          </div>
+          <div class="topbar-actions">
+            <div class="connection-status" role="status" aria-live="polite">
+              <span
+                class="status-dot status-dot-warning"
+                id="connectionStatusDot"
+                aria-hidden="true"
+              ></span>
+              <span id="connectionLabel">Access not verified</span>
+            </div>
+            <button
+              class="icon-button"
+              id="themeToggle"
+              type="button"
+              aria-label="Switch to light theme"
+              title="Switch theme"
+            >
+              <span id="themeIcon" aria-hidden="true">☼</span>
+            </button>
+          </div>
+        </header>
+
+        <main class="app-main" id="main-content">
+          <section class="view-panel is-visible" id="overviewView" aria-labelledby="overviewTitle">
+            <div class="page-heading">
+              <div>
+                <p class="eyebrow">Research command center</p>
+                <h1 id="overviewTitle">Make sense of complex questions.</h1>
+                <p class="page-description">
+                  Turn a focused question into a structured investigation with
+                  transparent progress and a readable final report.
+                </p>
+              </div>
+              <button class="button button-primary" type="button" data-view-target="researchView">
+                <span aria-hidden="true">✦</span>
+                Start a research run
+              </button>
+            </div>
+
+            <div class="overview-grid">
+              <article class="summary-card summary-card-primary">
+                <div class="card-kicker">
+                  <span class="card-icon" aria-hidden="true">✧</span>
+                  <span>Research workspace</span>
+                </div>
+                <h2>One question at a time, investigated deeply.</h2>
+                <p>
+                  When backend access is available, the investigator returns a
+                  bounded research response with evidence and citations.
+                </p>
+                <button class="text-button" type="button" data-view-target="researchView">
+                  Open workspace <span aria-hidden="true">→</span>
+                </button>
+              </article>
+
+              <article class="summary-card">
+                <div class="card-kicker">
+                  <span class="card-icon card-icon-blue" aria-hidden="true">◌</span>
+                  <span>Current run</span>
+                </div>
+                <p class="summary-value" id="overviewRunState">Not started</p>
+                <p class="summary-caption" id="overviewRunCaption">
+                  Research access is not verified in this static interface.
+                </p>
+              </article>
+
+              <article class="summary-card">
+                <div class="card-kicker">
+                  <span class="card-icon card-icon-mint" aria-hidden="true">✓</span>
+                  <span>Evidence posture</span>
+                </div>
+                <p class="summary-value">Backend reported</p>
+                <p class="summary-caption">
+                  Sources and citations appear only when provided by the research service.
+                </p>
+              </article>
+            </div>
+
+            <div class="section-heading">
+              <div>
+                <p class="eyebrow">Investigation flow</p>
+                <h2>Built for careful research</h2>
+              </div>
+              <span class="section-note">No fabricated activity or sources</span>
+            </div>
+
+            <div class="capability-grid">
+              <article class="capability-card">
+                <span class="capability-number">01</span>
+                <span class="capability-icon" aria-hidden="true">⌁</span>
+                <h3>Plan</h3>
+                <p>Break a question into a clear research direction.</p>
+              </article>
+              <article class="capability-card">
+                <span class="capability-number">02</span>
+                <span class="capability-icon" aria-hidden="true">⌕</span>
+                <h3>Investigate</h3>
+                <p>Review the authenticated research request and response.</p>
+              </article>
+              <article class="capability-card">
+                <span class="capability-number">03</span>
+                <span class="capability-icon" aria-hidden="true">◇</span>
+                <h3>Verify</h3>
+                <p>See verification events before the final synthesis.</p>
+              </article>
+              <article class="capability-card">
+                <span class="capability-number">04</span>
+                <span class="capability-icon" aria-hidden="true">↗</span>
+                <h3>Synthesize</h3>
+                <p>Read the completed report with secure report formatting.</p>
+              </article>
+            </div>
+
+            <div class="availability-grid overview-document-grid" aria-label="Document library">
+              <article class="unavailable-card">
+                <div class="card-kicker">
+                  <span class="card-icon card-icon-blue" aria-hidden="true">▣</span>
+                  <span>Document Library</span>
+                </div>
+                <h3>Your private document library.</h3>
+                <p>Upload, search and manage your private documents with automatic Knowledge Base indexing, secure preview, download and deletion for eligible documents.</p>
+                <span class="availability-pill">Available</span>
+              </article>
+
+            </div>
+          </section>
+
+          <section class="view-panel" id="researchView" aria-labelledby="researchTitle" hidden>
+            <div class="page-heading page-heading-compact">
+              <div>
+                <p class="eyebrow">Live investigation</p>
+                <h1 id="researchTitle">Research Workspace</h1>
+                <p class="page-description">
+                  Ask a focused question and follow the investigator from plan to
+                  synthesis when backend access is available.
+                </p>
+              </div>
+              <div class="workspace-status" role="status" aria-live="polite">
+                <span
+                  class="status-dot status-dot-warning"
+                  id="workspaceStatusDot"
+                  aria-hidden="true"
+                ></span>
+                <span id="workspaceStatus">Research access not verified</span>
+              </div>
+            </div>
+
+            <div class="workspace-grid">
+              <div class="workspace-primary">
+                <section class="composer-card" aria-labelledby="composerTitle">
+                  <div class="card-heading">
+                    <div>
+                      <p class="eyebrow">Research brief</p>
+                      <h2 id="composerTitle">What would you like to investigate?</h2>
+                    </div>
+                    <span class="secure-label"><span aria-hidden="true">◇</span> Policy-aware workflow</span>
+                  </div>
+                  <label class="sr-only" for="topic">Research topic</label>
+                  <textarea
+                    id="topic"
+                    name="topic"
+                    rows="5"
+                    maxlength="4000"
+                    placeholder="Example: What are the most important factors shaping the future of renewable energy storage?"
+                    aria-describedby="topicHint topicCount"
+                  ></textarea>
+                  <div class="composer-footer">
+                    <p class="field-hint" id="topicHint">
+                      Be specific. The investigator will plan the research around your question.
+                    </p>
+                    <span class="character-count" id="topicCount">0 / 4000</span>
+                  </div>
+                  <div class="composer-actions">
+                    <button class="button button-primary" id="researchButton" type="button">
+                      <span aria-hidden="true">✦</span>
+                      Start research
+                    </button>
+                    <button class="button button-secondary" id="stopButton" type="button" disabled>
+                      Cancel request
+                    </button>
+                    <button class="button button-secondary" id="refreshResearchButton" type="button" title="Clear the current research workspace"><span aria-hidden="true">&#x21BB;</span> Refresh</button>
+                  </div>
+                  <div class="inline-error" id="error" role="alert" hidden></div>
+                  <p class="auth-notice" id="authNotice" hidden>
+                    Sign in with Cognito to use the authenticated research API.
+                  </p>
+                </section>
+
+                <section class="progress-card" id="progressSection" aria-labelledby="progressTitle" hidden>
+                  <div class="section-heading section-heading-tight">
+                    <div>
+                      <p class="eyebrow">Request signal</p>
+                      <h2 id="progressTitle">Research request status</h2>
+                    </div>
+                    <span class="progress-state" id="progressStatus">Preparing...</span>
+                  </div>
+                  <div
+                    class="progress-line"
+                    id="progressBar"
+                    role="progressbar"
+                    aria-label="Research progress"
+                    aria-valuemin="0"
+                    aria-valuemax="100"
+                    aria-valuenow="0"
+                  >
+                    <span id="progressLineFill"></span>
+                  </div>
+                  <ol class="activity-list" id="activityList" aria-live="polite" aria-relevant="additions"></ol>
+                </section>
+
+                <section class="report-card" id="resultSection" aria-labelledby="reportTitle" hidden>
+                  <div class="section-heading section-heading-tight">
+                    <div>
+                      <p class="eyebrow">Investigation output</p>
+                      <h2 id="reportTitle">Research report</h2>
+                    </div>
+                    <span class="completion-label"><span aria-hidden="true">✓</span> Complete</span>
+                  </div>
+                  <div class="report-content" id="reportContent"></div>
+                  <div class="report-footer">
+                    <span id="reportJobId"></span>
+                    <span>Securely formatted report</span>
+                  </div>
+                </section>
+              </div>
+
+              <aside class="workspace-rail" aria-label="Research guidance">
+                <section class="rail-card">
+                  <p class="eyebrow">How it works</p>
+                  <ol class="workflow-list">
+                    <li class="workflow-step is-current">
+                      <span>01</span>
+                      <div><strong>Ask</strong><small>Define the question.</small></div>
+                    </li>
+                    <li class="workflow-step">
+                      <span>02</span>
+                      <div><strong>Follow</strong><small>Watch live research signals.</small></div>
+                    </li>
+                    <li class="workflow-step">
+                      <span>03</span>
+                      <div><strong>Review</strong><small>Read the final synthesis.</small></div>
+                    </li>
+                  </ol>
+                </section>
+                <section class="rail-card rail-card-muted">
+                  <span class="rail-icon" aria-hidden="true">◈</span>
+                  <h3>Sources stay honest</h3>
+                  <p>
+                    This interface does not invent citations or turn arbitrary report text
+                    into links. Source details will appear only when the backend provides them.
+                  </p>
+                </section>
+              </aside>
+            </div>
+          </section>
+
+          <section class="view-panel" id="documentsView" aria-labelledby="documentsTitle" hidden>
+            <div class="page-heading page-heading-compact">
+              <div>
+                <p class="eyebrow">Private knowledge base</p>
+                <h1 id="documentsTitle">My Documents</h1>
+                <p class="page-description">Manage your private research document library.</p>
+              </div>
+              <button class="button button-primary" id="documentsRefresh" type="button">
+                Refresh documents
+              </button>
+            </div>
+
+            <div class="documents-grid">
+              <article class="documents-metric">
+                <span>Loaded documents</span>
+                <strong id="documentsCount">-</strong>
+              </article>
+              <article class="documents-metric">
+                <span>Indexed documents</span>
+                <strong id="documentsIndexed">-</strong>
+              </article>
+              <article class="documents-metric">
+                <span>Loaded storage</span>
+                <strong id="documentsStorage">-</strong>
+              </article>
+            </div>
+
+            <section class="document-upload-panel"
+              id="documentUploadPanel"
+              aria-labelledby="documentUploadTitle">
+
+              <div class="document-upload-heading">
+                <div>
+                  <h2 id="documentUploadTitle">Upload document</h2>
+                  <p>Add a document to your private research library.</p>
+                </div>
+                <span class="document-upload-security">
+                  Private &amp; secure
+                </span>
+              </div>
+
+              <div class="document-dropzone" id="documentDropzone">
+                <svg class="document-upload-icon" viewBox="0 0 24 24"
+                  fill="none" stroke="currentColor" stroke-width="1.5"
+                  stroke-linecap="round" stroke-linejoin="round"
+                  aria-hidden="true">
+                  <path d="M12 16V4m-5 5 5-5 5 5"/>
+                  <path d="M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/>
+                </svg>
+
+                <strong>Drag &amp; drop your document here</strong>
+                <span>or browse files from your device</span>
+
+                <input id="documentFileInput" type="file"
+                  accept=".pdf,.docx,.txt,.md"
+                  aria-label="Select a document"
+                  hidden disabled>
+
+                <button class="button button-primary"
+                  id="documentBrowseButton" type="button" disabled>
+                  Browse files
+                </button>
+
+                <div class="document-format-list" aria-label="Supported formats">
+                  <span>PDF</span>
+                  <span>DOCX</span>
+                  <span>TXT</span>
+                  <span>MD</span>
+                </div>
+
+                <small>Maximum file size: 3 MiB</small>
+              </div>
+
+              <p id="documentUploadMessage"
+                class="document-upload-message"
+                role="status" aria-live="polite">
+                Sign in to upload private documents.
+              </p>
+
+              <article class="document-tracker"
+                id="documentTracker" hidden>
+
+                <div class="document-tracker-heading">
+                  <div>
+                    <strong id="documentTrackerName"></strong>
+                    <p id="documentTrackerSize"></p>
+                  </div>
+                  <span class="document-tracker-status"
+                    id="documentTrackerStatus">Waiting</span>
+                </div>
+
+                <div class="document-transfer">
+                  <div class="document-transfer-heading">
+                    <span>Upload transfer</span>
+                    <strong id="documentTransferPercent">0%</strong>
+                  </div>
+                  <progress id="documentTransferProgress"
+                    aria-label="Document upload transfer progress"
+                    max="100" value="0"></progress>
+                </div>
+
+                <div class="document-pipeline-wrap">
+                  <ol class="document-pipeline" id="documentPipeline"
+                    aria-label="Document processing stages">
+
+                    <li data-upload-stage="upload" data-status="waiting">
+                      <span class="document-stage-node">1</span>
+                      <strong>Upload</strong>
+                      <small>Waiting</small>
+                    </li>
+
+                    <li data-upload-stage="validate" data-status="waiting">
+                      <span class="document-stage-node">2</span>
+                      <strong>Validate</strong>
+                      <small>Waiting</small>
+                    </li>
+
+                    <li data-upload-stage="store" data-status="waiting">
+                      <span class="document-stage-node">3</span>
+                      <strong>Store</strong>
+                      <small>Waiting</small>
+                    </li>
+
+                    <li data-upload-stage="process" data-status="waiting">
+                      <span class="document-stage-node">4</span>
+                      <strong>Process</strong>
+                      <small>Waiting</small>
+                    </li>
+
+                    <li data-upload-stage="index" data-status="waiting">
+                      <span class="document-stage-node">5</span>
+                      <strong>Index</strong>
+                      <small>Waiting</small>
+                    </li>
+
+                    <li data-upload-stage="ready" data-status="waiting">
+                      <span class="document-stage-node">6</span>
+                      <strong>Ready</strong>
+                      <small>Waiting</small>
+                    </li>
+
+                  </ol>
+                </div>
+
+                <p class="document-tracker-detail"
+                  id="documentTrackerDetail"
+                  role="status" aria-live="polite">
+                  Select a document to begin.
+                </p>
+
+                <div class="document-activity">
+                  <h3>Processing activity</h3>
+                  <ul id="documentActivityList"
+                    aria-label="Document processing activity"></ul>
+                </div>
+
+                <div class="document-tracker-actions">
+                  <button class="button" id="documentCheckStatus"
+                    type="button" hidden disabled>
+                    Check status
+                  </button>
+                  <button class="button" id="documentTrackerDismiss"
+                    type="button" hidden disabled>
+                    Dismiss
+                  </button>
+                </div>
+              </article>
+            </section>
+
+            <section class="documents-library" aria-label="Document library">
+              <div class="documents-toolbar">
+                <input id="documentsSearch" type="search"
+                  placeholder="Search loaded documents..."
+                  aria-label="Search loaded documents" autocomplete="off">
+                
+              </div>
+
+              <p id="documentsStatus" class="documents-status" role="status" aria-live="polite">
+                Open Documents to load your private library.
+              </p>
+
+              <div class="documents-table-wrap">
+                <table class="documents-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Document</th>
+                      <th scope="col">Size</th>
+                      <th scope="col">Status</th>
+                      <th scope="col">Date</th>
+                      <th scope="col">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody id="documentsRows"></tbody>
+                </table>
+              </div>
+
+              <div class="documents-footer">
+                <span id="documentsSummary"></span>
+                <button class="button" id="documentsMore" type="button" hidden>
+                  Load more
+                </button>
+              </div>
+            </section>
+
+            <p id="documentDeletionStatus"
+              class="document-deletion-status"
+              role="status" aria-live="polite" hidden></p>
+
+            <section id="documentAccessPanel" class="documents-library" hidden aria-label="Document access">
+              <div class="documents-footer">
+                <strong id="documentAccessTitle">Document access</strong>
+                <button id="documentAccessClose" class="button" type="button">Close</button>
+              </div>
+              <p id="documentAccessStatus" role="status" aria-live="polite"></p>
+              <pre id="documentAccessText" hidden style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:28rem;overflow:auto;"></pre>
+            </section>
+
+            <p class="documents-security">
+              Documents are restricted to your authenticated tenant and owner identity.
+              Indexed documents with verified storage support preview or download. TXT and MD previews are supported; PDF and DOCX are download-only. Deletion is available for eligible documents when enabled; access is revoked before verified cleanup.
+            </p>
+          </section>
+
+        </main>
+
+        <footer class="app-footer">
+          <span>NovaMind AI</span>
+          <span class="footer-separator" aria-hidden="true">·</span>
+          <span>Autonomous Research Investigator</span>
+          <span class="footer-spacer"></span>
+          <span>Research data is handled by the configured backend.</span>
+        </footer>
+      </div>
+    </div>
+
+    <div class="sr-only" id="liveRegion" aria-live="polite" aria-atomic="true"></div>
+  </body>
+</html>

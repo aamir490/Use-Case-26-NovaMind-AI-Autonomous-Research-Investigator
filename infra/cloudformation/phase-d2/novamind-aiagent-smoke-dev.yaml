@@ -1,0 +1,374 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  NovaMind AI Phase D2 minimal smoke-test infrastructure. This template is
+  approval-gated and contains only a static smoke frontend and GET /health.
+
+Metadata:
+  Phase: D2
+  DeploymentStatus: "Approval required; do not deploy without separate authorization"
+  Scope: "S3 frontend, CloudFront OAC, API Gateway HTTP API, health Lambda, logs"
+
+Parameters:
+  DeploymentApproval:
+    Type: String
+    Default: ''
+    AllowedValues:
+      - ""
+      - D2-APPROVED
+    Description: Must be D2-APPROVED only after the separate smoke-test approval gate.
+
+  ProjectPrefix:
+    Type: String
+    Default: ai-agent-novamind
+    AllowedPattern: "^ai-agent-novamind$"
+    Description: Fixed project isolation prefix.
+
+  Environment:
+    Type: String
+    Default: dev
+    AllowedValues:
+      - dev
+    Description: Isolated non-production environment.
+
+  FrontendBucketName:
+    Type: String
+    Default: ai-agent-novamind-frontend-357001292388-dev
+    AllowedPattern: "^ai-agent-novamind-frontend-[a-z0-9-]+-dev$"
+    Description: Globally unique private S3 bucket name for the smoke frontend.
+
+  ArtifactBucketName:
+    Type: String
+    AllowedPattern: "^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$"
+    Description: Existing approved artifact bucket containing the verified D1 ZIP.
+
+  HealthArtifactS3Key:
+    Type: String
+    Default: lambda/ai-agent-novamind-health-dev.zip
+    AllowedPattern: "^[A-Za-z0-9][A-Za-z0-9!_.*'()/+-]{0,1019}$"
+    Description: S3 object key for the locally built D1 health Lambda ZIP.
+
+  HealthArtifactS3ObjectVersion:
+    Type: String
+    Default: ""
+    AllowedPattern: "^$|^[A-Za-z0-9+./=_-]{1,1024}$"
+    Description: Optional immutable S3 object version for the health artifact.
+
+  LogRetentionInDays:
+    Type: Number
+    Default: 7
+    AllowedValues:
+      - 1
+      - 3
+      - 5
+      - 7
+      - 14
+      - 30
+    Description: Bounded retention for smoke-test logs.
+
+Conditions:
+  IsApproved: !Equals [!Ref DeploymentApproval, D2-APPROVED]
+  HasArtifactVersion: !Not [!Equals [!Ref HealthArtifactS3ObjectVersion, ""]]
+
+Resources:
+  FrontendBucket:
+    Type: AWS::S3::Bucket
+    Condition: IsApproved
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      BucketName: !Ref FrontendBucketName
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectPrefix
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: Application
+          Value: NovaMind AI
+        - Key: ManagedBy
+          Value: CloudFormation
+        - Key: Phase
+          Value: D2
+        - Key: Purpose
+          Value: smoke-frontend
+
+  FrontendOriginAccessControl:
+    Type: AWS::CloudFront::OriginAccessControl
+    Condition: IsApproved
+    Properties:
+      OriginAccessControlConfig:
+        Description: OAC for the private NovaMind D2 smoke frontend bucket.
+        Name: !Sub ${ProjectPrefix}-frontend-oac-${Environment}
+        OriginAccessControlOriginType: s3
+        SigningBehavior: always
+        SigningProtocol: sigv4
+
+  SmokeDistribution:
+    Type: AWS::CloudFront::Distribution
+    Condition: IsApproved
+    Properties:
+      DistributionConfig:
+        Comment: !Sub ${ProjectPrefix} D2 smoke frontend
+        DefaultCacheBehavior:
+          AllowedMethods:
+            - GET
+            - HEAD
+          CachedMethods:
+            - GET
+            - HEAD
+          CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6
+          Compress: true
+          TargetOriginId: SmokeFrontendOrigin
+          ViewerProtocolPolicy: redirect-to-https
+        DefaultRootObject: index.html
+        Enabled: true
+        HttpVersion: http2
+        Origins:
+          - DomainName: !GetAtt FrontendBucket.RegionalDomainName
+            Id: SmokeFrontendOrigin
+            OriginAccessControlId: !GetAtt FrontendOriginAccessControl.Id
+            S3OriginConfig:
+              OriginAccessIdentity: ""
+        PriceClass: PriceClass_100
+        Restrictions:
+          GeoRestriction:
+            RestrictionType: none
+        ViewerCertificate:
+          CloudFrontDefaultCertificate: true
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectPrefix
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: Application
+          Value: NovaMind AI
+        - Key: ManagedBy
+          Value: CloudFormation
+        - Key: Phase
+          Value: D2
+        - Key: Purpose
+          Value: smoke-frontend
+
+  FrontendBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Condition: IsApproved
+    Properties:
+      Bucket: !Ref FrontendBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: AllowOnlyThisCloudFrontDistributionRead
+            Effect: Allow
+            Principal:
+              Service: cloudfront.amazonaws.com
+            Action: s3:GetObject
+            Resource: !Sub ${FrontendBucket.Arn}/*
+            Condition:
+              StringEquals:
+                AWS:SourceArn: !Sub arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:distribution/${SmokeDistribution}
+
+  HealthFunctionRole:
+    Type: AWS::IAM::Role
+    Condition: IsApproved
+    Properties:
+      RoleName: !Sub ${ProjectPrefix}-health-role-${Environment}
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: LambdaAssumeRole
+            Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: HealthFunctionLogsOnly
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: WriteHealthLogStream
+                Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !GetAtt HealthFunctionLogGroup.Arn
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectPrefix
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: Application
+          Value: NovaMind AI
+        - Key: ManagedBy
+          Value: CloudFormation
+        - Key: Phase
+          Value: D2
+        - Key: Purpose
+          Value: smoke-health
+
+  HealthFunctionLogGroup:
+    Type: AWS::Logs::LogGroup
+    Condition: IsApproved
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${ProjectPrefix}-health-${Environment}
+      RetentionInDays: !Ref LogRetentionInDays
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectPrefix
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: Application
+          Value: NovaMind AI
+        - Key: ManagedBy
+          Value: CloudFormation
+        - Key: Phase
+          Value: D2
+
+  ApiAccessLogGroup:
+    Type: AWS::Logs::LogGroup
+    Condition: IsApproved
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      LogGroupName: !Sub /aws/apigateway/${ProjectPrefix}-health-${Environment}
+      RetentionInDays: !Ref LogRetentionInDays
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectPrefix
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: Application
+          Value: NovaMind AI
+        - Key: ManagedBy
+          Value: CloudFormation
+        - Key: Phase
+          Value: D2
+
+  HealthFunction:
+    Type: AWS::Lambda::Function
+    Condition: IsApproved
+    DependsOn: HealthFunctionLogGroup
+    Properties:
+      FunctionName: !Sub ${ProjectPrefix}-health-${Environment}
+      Runtime: python3.12
+      Handler: lambda_health_handler.handler
+      Architectures:
+        - x86_64
+      MemorySize: 128
+      Timeout: 3
+      Role: !GetAtt HealthFunctionRole.Arn
+      Code:
+        S3Bucket: !Ref ArtifactBucketName
+        S3Key: !Ref HealthArtifactS3Key
+        S3ObjectVersion: !If
+          - HasArtifactVersion
+          - !Ref HealthArtifactS3ObjectVersion
+          - !Ref AWS::NoValue
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectPrefix
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: Application
+          Value: NovaMind AI
+        - Key: ManagedBy
+          Value: CloudFormation
+        - Key: Phase
+          Value: D2
+        - Key: Purpose
+          Value: smoke-health
+
+  HealthApi:
+    Type: AWS::ApiGatewayV2::Api
+    Condition: IsApproved
+    Properties:
+      Name: !Sub ${ProjectPrefix}-health-${Environment}
+      ProtocolType: HTTP
+      Tags:
+        Project: !Ref ProjectPrefix
+        Environment: !Ref Environment
+        Application: NovaMind AI
+        ManagedBy: CloudFormation
+        Phase: D2
+        Purpose: smoke-health
+
+  HealthIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Condition: IsApproved
+    Properties:
+      ApiId: !Ref HealthApi
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !Sub arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${HealthFunction.Arn}/invocations
+      PayloadFormatVersion: "2.0"
+      TimeoutInMillis: 10000
+
+  HealthRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Condition: IsApproved
+    Properties:
+      ApiId: !Ref HealthApi
+      RouteKey: GET /health
+      Target: !Sub integrations/${HealthIntegration}
+
+  HealthStage:
+    Type: AWS::ApiGatewayV2::Stage
+    Condition: IsApproved
+    Properties:
+      ApiId: !Ref HealthApi
+      StageName: $default
+      AutoDeploy: true
+      AccessLogSettings:
+        DestinationArn: !GetAtt ApiAccessLogGroup.Arn
+        Format: "$context.requestId $context.status $context.routeKey"
+      DefaultRouteSettings:
+        ThrottlingBurstLimit: 10
+        ThrottlingRateLimit: 5
+      Tags:
+        Project: !Ref ProjectPrefix
+        Environment: !Ref Environment
+        Application: NovaMind AI
+        ManagedBy: CloudFormation
+        Phase: D2
+
+  HealthInvokePermission:
+    Type: AWS::Lambda::Permission
+    Condition: IsApproved
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref HealthFunction
+      Principal: apigateway.amazonaws.com
+      SourceAccount: !Ref AWS::AccountId
+      SourceArn: !Sub arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${HealthApi}/*/GET/health
+
+Outputs:
+  FrontendBucketName:
+    Condition: IsApproved
+    Description: Private S3 bucket for the isolated smoke frontend.
+    Value: !Ref FrontendBucket
+
+  CloudFrontDomainName:
+    Condition: IsApproved
+    Description: HTTPS CloudFront domain for the smoke frontend.
+    Value: !GetAtt SmokeDistribution.DomainName
+
+  HealthApiEndpoint:
+    Condition: IsApproved
+    Description: API Gateway HTTP API endpoint for the single health route.
+    Value: !Sub https://${HealthApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}/health
+
+  HealthFunctionName:
+    Condition: IsApproved
+    Description: Dedicated health Lambda function name.
+    Value: !Ref HealthFunction

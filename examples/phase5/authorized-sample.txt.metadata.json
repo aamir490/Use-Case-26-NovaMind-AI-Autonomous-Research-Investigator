@@ -1,0 +1,8 @@
+{
+  "metadataAttributes": {
+    "tenant_id": "demo-tenant",
+    "owner_id": "demo-owner",
+    "document_id": "demo-document-0001",
+    "document_status": "authorized"
+  }
+}

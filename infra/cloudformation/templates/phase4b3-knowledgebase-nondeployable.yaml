@@ -1,0 +1,66 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: "NOT APPROVED FOR AWS DEPLOYMENT - Phase 4B3 Bedrock Knowledge Base design scaffold"
+Metadata:
+  Phase: "4B3"
+  DeploymentStatus: "NOT APPROVED FOR AWS DEPLOYMENT"
+  ParameterSafety: "Parameters are design inputs, not verified identity or deployment authorization."
+  KnowledgeBaseType: "VECTOR"
+  StorageDesign: "S3 Vectors subject to model/index/schema compatibility validation."
+  EmbeddingModelDecision: "UNRESOLVED - select a reviewed Amazon Bedrock embedding model after dimension, regional, KB, and price validation."
+  S3DataSourceContract: "Private project document prefix with companion metadata JSON where required."
+  MetadataContract: "Server-controlled tenant_id, owner_id, document_id, authorized document status; exact-match filters and response-side validation."
+  TenantIsolation: "Exact-match tenant/owner filters plus response-side ownership validation; shared KB is not authorization."
+Parameters:
+  ProjectPrefix:
+    Type: String
+    Default: novamind-aiagent
+    AllowedValues: [novamind-aiagent]
+  Environment:
+    Type: String
+    AllowedValues: [dev, staging, prod]
+  AWSRegion:
+    Type: String
+    Default: us-east-1
+  AWSAccountId:
+    Type: String
+    Default: "357001292388"
+    AllowedPattern: "^[0-9]{12}$"
+  DeploymentApproval:
+    Type: String
+    Default: ""
+  AuthenticationEnabled:
+    Type: String
+    AllowedValues: ["true", "false"]
+Rules:
+  Phase4B3NonDeployable:
+    Assertions:
+      - Assert: !Equals ["phase4b3-nondeployable", "deployment-approved"]
+        AssertDescription: "NOT APPROVED FOR AWS DEPLOYMENT. Review-only template."
+Resources:
+  FutureKnowledgeBaseServiceRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub "${ProjectPrefix}-kb-${Environment}"
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: bedrock.amazonaws.com
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWSAccountId
+              ArnLike:
+                aws:SourceArn: !Sub "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWSAccountId}:knowledge-base/*"
+    Metadata:
+      DeploymentBlocker: "No permissions attached until source S3, model, S3 Vectors, and Bedrock action scoping are verified."
+      TrustPolicyReview: "Wildcard Knowledge Base ARN avoids circular dependency; replace with exact approved ARN after resource creation review."
+  FutureKnowledgeBase:
+    Type: AWS::Bedrock::KnowledgeBase
+    Metadata:
+      DeploymentBlocker: "VECTOR configuration, embedding model ARN, role ARN, and S3 Vectors storage properties intentionally unresolved."
+  FutureKnowledgeBaseDataSource:
+    Type: AWS::Bedrock::DataSource
+    Metadata:
+      DeploymentBlocker: "S3 source prefix, inclusion rules, parsing configuration, and metadata sidecar compatibility intentionally unresolved."

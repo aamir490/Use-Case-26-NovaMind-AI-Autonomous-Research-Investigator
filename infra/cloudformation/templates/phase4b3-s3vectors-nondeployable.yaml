@@ -1,0 +1,51 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: "NOT APPROVED FOR AWS DEPLOYMENT - Phase 4B3 S3 Vectors design scaffold"
+Metadata:
+  Phase: "4B3"
+  DeploymentStatus: "NOT APPROVED FOR AWS DEPLOYMENT"
+  ParameterSafety: "Parameters are design inputs, not verified identity or deployment authorization."
+  VectorBucketNaming: "novamind-aiagent-vectors-<environment>-<account-id>"
+  VectorIndexNaming: "novamind-aiagent-rag-<environment>"
+  EmbeddingCompatibilityRequired: "Select only after model dimensions, us-east-1 availability, pricing, and KB compatibility review."
+  MetadataContract: "tenant_id, owner_id, document_id, authorized status; exact-match authorization filters only."
+  FilterableMetadata: "tenant_id, owner_id, document_id, document_status=authorized; exact-match filtering only."
+  NonFilterableMetadata: "AMAZON_BEDROCK_TEXT, AMAZON_BEDROCK_METADATA."
+  ResponseValidation: "Every returned passage is checked against trusted tenant and owner context."
+  S3VectorsLimitations: "Verify current metadata limits, filter operators, encryption options, and deletion semantics before properties are added."
+Parameters:
+  ProjectPrefix:
+    Type: String
+    Default: novamind-aiagent
+    AllowedValues: [novamind-aiagent]
+  Environment:
+    Type: String
+    AllowedValues: [dev, staging, prod]
+  AWSRegion:
+    Type: String
+    Default: us-east-1
+  AWSAccountId:
+    Type: String
+    Default: "357001292388"
+    AllowedPattern: "^[0-9]{12}$"
+  DeploymentApproval:
+    Type: String
+    Default: ""
+  AuthenticationEnabled:
+    Type: String
+    AllowedValues: ["true", "false"]
+Rules:
+  Phase4B3NonDeployable:
+    Assertions:
+      - Assert: !Equals ["phase4b3-nondeployable", "deployment-approved"]
+        AssertDescription: "NOT APPROVED FOR AWS DEPLOYMENT. Review-only template."
+Resources:
+  FutureVectorBucket:
+    Type: AWS::S3Vectors::VectorBucket
+    Metadata:
+      DeploymentBlocker: "Required VectorBucket properties intentionally omitted pending offline compatibility review."
+      RetentionAndTeardown: "Do not delete until Knowledge Base, ingestion, and document cleanup are verified."
+  FutureVectorIndex:
+    Type: AWS::S3Vectors::Index
+    Metadata:
+      DeploymentBlocker: "Index dimensions, distance metric, encryption, and metadata schema intentionally unresolved."
+      IntendedDistanceMetric: "Review cosine or another metric only after the embedding model is selected."

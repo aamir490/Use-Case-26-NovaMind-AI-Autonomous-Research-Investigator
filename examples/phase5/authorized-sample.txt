@@ -1,0 +1,5 @@
+NovaMind AI offline Knowledge Base sample document.
+
+This example is not customer content and must not be uploaded until a separately
+approved first-demo ingestion procedure has created the matching trusted
+lifecycle record and confirmed the exact S3 path.

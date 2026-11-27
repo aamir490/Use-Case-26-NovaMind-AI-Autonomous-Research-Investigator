@@ -1,0 +1,80 @@
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "novamind-ai"
+version = "0.1.0"
+description = "Secure Phase 0 foundation for the NovaMind AI research prototype."
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+  "beautifulsoup4>=4.15,<5",
+  "boto3>=1.35,<2",
+  "fastapi>=0.142,<0.143",
+  "pydantic>=2.13,<3",
+  "PyJWT[crypto]>=2.10,<3",
+  "requests>=2.34,<3",
+  "strands-agents==1.63.0",
+  "uvicorn[standard]>=0.35,<1",
+]
+
+[project.optional-dependencies]
+dev = [
+  "httpx>=0.28,<0.29",
+  "pytest>=8.4,<9",
+  "ruff>=0.11,<1",
+]
+
+[tool.setuptools]
+py-modules = [
+  "agent",
+  "bedrock",
+  "config",
+  "errors",
+  "logging_config",
+  "lambda_adapter",
+  "lambda_application",
+  "main",
+  "private_api",
+  "research_state",
+  "runtime_app",
+  "schemas",
+  "strands_runtime",
+  "strands_tools",
+  "tools",
+  "url_safety",
+]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["auth", "auth.*", "rag", "rag.*", "ingestion", "ingestion.*"]
+exclude = [
+  "frontend",
+  "frontend.*",
+  "tests",
+  "tests.*",
+  ".venv",
+  ".venv.*",
+  "venv",
+  "venv.*",
+  "build",
+  "build.*",
+  "dist",
+  "dist.*",
+]
+namespaces = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+python_files = ["test_*.py"]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 110
+src = [".", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+

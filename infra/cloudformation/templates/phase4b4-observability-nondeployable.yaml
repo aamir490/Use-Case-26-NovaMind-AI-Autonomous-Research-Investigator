@@ -1,0 +1,48 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: "NOT APPROVED FOR AWS DEPLOYMENT - Phase 4B4 CloudWatch design scaffold"
+Metadata:
+  Phase: "4B4"
+  DeploymentStatus: "NOT APPROVED FOR AWS DEPLOYMENT"
+  ParameterSafety: "Parameters are design inputs, not verified identity or deployment authorization."
+  LogRetentionContract: "Select finite retention before deployment; do not use unlimited retention."
+  LogGroupReference: "Observability stack references the backend-owned API log group; it does not create a duplicate."
+  AlarmContract: "Review API 4xx/5xx, Lambda errors/throttles, duration, concurrency, Bedrock usage, and cost alarms."
+  RedactionContract: "Never emit JWTs, document content, API credentials, object keys, or tenant secrets."
+Parameters:
+  ProjectPrefix:
+    Type: String
+    Default: novamind-aiagent
+    AllowedValues: [novamind-aiagent]
+  Environment:
+    Type: String
+    AllowedValues: [dev, staging, prod]
+  AWSRegion:
+    Type: String
+    Default: us-east-1
+  AWSAccountId:
+    Type: String
+    Default: "357001292388"
+    AllowedPattern: "^[0-9]{12}$"
+  DeploymentApproval:
+    Type: String
+    Default: ""
+  AuthenticationEnabled:
+    Type: String
+    Default: "true"
+    AllowedValues: ["true", "false"]
+Rules:
+  Phase4B4NonDeployable:
+    Assertions:
+      - Assert: !Equals ["phase4b4-nondeployable", "deployment-approved"]
+        AssertDescription: "NOT APPROVED FOR AWS DEPLOYMENT. Review-only template."
+Resources:
+  FutureApiErrorAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Metadata:
+      DeploymentBlocker: "Metric, threshold, period, and notification target require observed baseline."
+      IntendedSignal: "API Gateway 5xx and Lambda errors."
+  FutureLambdaThrottleAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Metadata:
+      DeploymentBlocker: "Metric, threshold, period, and notification target require observed baseline."
+      IntendedSignal: "Lambda throttles and concurrency saturation."

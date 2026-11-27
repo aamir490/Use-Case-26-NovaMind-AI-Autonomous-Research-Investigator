@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="NovaMind AI server-authorized administration console"
+    />
+    <title>NovaMind AI — Admin Dashboard</title>
+    <link rel="stylesheet" href="style.css" />
+    <script src="auth.js" defer></script>
+    <script src="vendor/chart.umd.min.js" defer></script>
+    <script src="admin.js" defer></script>
+  </head>
+  <body class="admin-page">
+    <a class="skip-link" href="#adminMain">Skip to main content</a>
+    <header class="admin-header">
+      <a class="welcome-brand" href="index.html" aria-label="NovaMind AI User Dashboard">
+        <img class="welcome-brand-logo" src="assets/novamind-logo.png" alt="NovaMind AI logo" />
+        <span>NovaMind AI</span>
+      </a>
+      <div class="admin-header-actions">
+        <a class="text-button" href="index.html">User Dashboard</a>
+        <button class="icon-button" id="adminThemeToggle" type="button" aria-label="Switch to light theme">
+          <span aria-hidden="true">☼</span>
+        </button>
+      </div>
+    </header>
+
+    <main class="admin-main" id="adminMain">
+      <section class="admin-auth-card" id="adminAuthCard" aria-labelledby="adminAuthTitle">
+        <p class="eyebrow">Restricted workspace</p>
+        <h1 id="adminAuthTitle">NovaMind AI Admin Dashboard</h1>
+        <p>
+          Service monitoring is available only after Cognito sign-in and server-side membership
+          authorization. A browser role label never grants administrative access.
+        </p>
+        <p class="admin-auth-status" id="adminAuthStatus" role="status">Sign in required</p>
+        <div class="welcome-login-actions">
+          <button class="button button-primary" id="adminSignIn" type="button">Continue as Admin</button>
+          <button class="button button-secondary" id="adminSignOut" type="button" hidden>Sign out</button>
+        </div>
+        <div class="welcome-access-denied" id="adminAccessDenied" role="alert" hidden></div>
+        <button class="text-button" id="adminSwitchAccount" type="button" hidden>
+          Sign out and switch account <span aria-hidden="true">→</span>
+        </button>
+      </section>
+
+      <section class="admin-dashboard admin-observability" id="adminDashboard" hidden aria-labelledby="adminDashboardTitle">
+        <aside class="admin-observability-sidebar" aria-label="Admin observability navigation">
+          <p class="admin-sidebar-label">Observability</p>
+          <button class="admin-sidebar-link is-active" data-admin-section="overview" type="button">Overview</button>
+          <button class="admin-sidebar-link" data-admin-section="agentcore" type="button">AgentCore</button>
+          <button class="admin-sidebar-link" data-admin-section="llm" type="button">LLM Analytics</button>
+          <button class="admin-sidebar-link" data-admin-section="api" type="button">API &amp; Lambda</button>
+          <button class="admin-sidebar-link" data-admin-section="rag" type="button">RAG</button>
+          <button class="admin-sidebar-link" data-admin-section="infrastructure" type="button">Infrastructure</button>
+          <button class="admin-sidebar-link" data-admin-section="logs" type="button">Logs</button>
+          <button class="admin-sidebar-link" data-admin-section="costs" type="button">Costs</button>
+          <button class="admin-sidebar-link" data-admin-section="alerts" type="button">Alerts</button>
+          <div class="admin-sidebar-boundary">
+            <span class="availability-pill">Server authorized</span>
+            <p>Membership and <code>MONITORING</code> are checked on every protected request.</p>
+          </div>
+        </aside>
+
+        <div class="admin-observability-content">
+          <div class="page-heading page-heading-compact">
+            <div>
+              <p class="eyebrow">Server-authorized operations</p>
+              <h1 id="adminDashboardTitle">GenAI Observability Dashboard</h1>
+              <p class="page-description">
+                Values appear only after protected APIs return complete, measured data.
+              </p>
+            </div>
+            <div class="admin-dashboard-actions">
+              <label class="admin-control-label" for="monitoringRange">
+                <span>Time range</span>
+                <select id="monitoringRange">
+                  <option value="1h">Last hour</option>
+                  <option value="6h">Last 6 hours</option>
+                  <option value="24h">Last 24 hours</option>
+                </select>
+              </label>
+              <label class="admin-control-label" for="refreshInterval">
+                <span>Refresh</span>
+                <select id="refreshInterval">
+                  <option value="manual">Manual</option>
+                  <option value="30">Every 30 seconds</option>
+                  <option value="60">Every 60 seconds</option>
+                </select>
+              </label>
+              <button class="button button-secondary" id="refreshMonitoring" type="button">Refresh</button>
+              <button class="text-button" id="adminDashboardSignOut" type="button">Sign out</button>
+            </div>
+          </div>
+
+          <p class="admin-refresh-status" id="adminRefreshStatus" role="status" aria-live="polite">
+            Waiting for an authorized refresh.
+          </p>
+
+          <section class="admin-observability-panel is-visible" data-admin-panel="overview" aria-labelledby="overviewTitle">
+            <div class="admin-section-heading">
+              <div>
+                <p class="eyebrow">Live overview</p>
+                <h2 id="overviewTitle">Measured research operations</h2>
+              </div>
+              <span class="availability-pill" id="monitoringState">Loading</span>
+            </div>
+            <section class="admin-kpi-grid" aria-label="Measured research indicators">
+              <article class="admin-kpi-card"><span>Service health</span><strong id="kpiServiceHealth">Loading</strong><small id="kpiServiceHealthDetail">Waiting for dependency status.</small></article>
+              <article class="admin-kpi-card"><span>Research requests</span><strong id="kpiRequests">Unavailable</strong><small id="kpiRequestsDetail">Measured server outcome</small></article>
+              <article class="admin-kpi-card"><span>Successful requests</span><strong id="kpiSuccesses">Unavailable</strong><small>Measured server outcome</small></article>
+              <article class="admin-kpi-card"><span>Failed requests</span><strong id="kpiFailures">Unavailable</strong><small>Measured server outcome</small></article>
+              <article class="admin-kpi-card"><span>Success rate</span><strong id="kpiSuccessRate">Unavailable</strong><small>Derived from measured outcomes</small></article>
+              <article class="admin-kpi-card"><span>Average latency</span><strong id="kpiLatency">Unavailable</strong><small>Weighted from measured sums and sample counts</small></article>
+            </section>
+            <section class="admin-chart-card" aria-labelledby="researchChartTitle">
+              <div>
+                <p class="eyebrow">Historical measurement</p>
+                <h2 id="researchChartTitle">Research outcomes</h2>
+                <p id="researchChartState">Waiting for measured metrics.</p>
+              </div>
+              <canvas id="researchMetricsChart" aria-label="Measured research outcomes chart" role="img" hidden></canvas>
+            </section>
+            <section class="admin-status-card" aria-labelledby="dependencyStatusTitle">
+              <div class="card-kicker"><span class="card-icon card-icon-mint" aria-hidden="true">●</span><span>Service health</span></div>
+              <h2 id="dependencyStatusTitle">Dependency status</h2>
+              <ul class="admin-dependency-list" id="dependencyStatusList" aria-live="polite"><li>Waiting for protected status…</li></ul>
+            </section>
+          </section>
+
+          <section class="admin-observability-panel" data-admin-panel="agentcore" hidden aria-labelledby="agentcoreTitle">
+            <p class="eyebrow">Runtime</p><h2 id="agentcoreTitle">AgentCore</h2>
+            <p id="agentcoreStatus">Not configured</p>
+            <dl class="admin-metric-list" id="agentcoreMetrics"></dl>
+            <section class="admin-chart-card"><p id="agentcoreChartState">Waiting for measured AgentCore telemetry.</p><canvas id="agentcoreMetricsChart" aria-label="AgentCore history" role="img" hidden></canvas></section>
+          </section>
+
+          <section class="admin-observability-panel" data-admin-panel="llm" hidden aria-labelledby="llmTitle">
+            <p class="eyebrow">Model operations</p><h2 id="llmTitle">LLM Analytics</h2>
+            <p id="llmStatus">Not configured</p>
+            <dl class="admin-metric-list" id="llmMetrics"></dl>
+            <section class="admin-chart-card"><p id="llmChartState">Waiting for measured model telemetry.</p><canvas id="llmMetricsChart" aria-label="Bedrock model history" role="img" hidden></canvas></section>
+          </section>
+
+          <section class="admin-observability-panel" data-admin-panel="api" hidden aria-labelledby="apiTitle">
+            <p class="eyebrow">Request path</p><h2 id="apiTitle">API &amp; Lambda</h2>
+            <p id="apiStatus">Not configured</p>
+            <dl class="admin-metric-list" id="apiMetrics"></dl>
+            <dl class="admin-metric-list" id="lambdaMetrics"></dl>
+            <section class="admin-chart-card"><p id="apiChartState">Waiting for measured API and Lambda telemetry.</p><canvas id="apiMetricsChart" aria-label="API and Lambda history" role="img" hidden></canvas></section>
+          </section>
+
+          <section class="admin-observability-panel" data-admin-panel="rag" hidden aria-labelledby="ragTitle">
+    <p class="eyebrow">Grounded research</p><h2 id="ragTitle">RAG</h2>
+    <p id="ragStatus">Waiting for measured private retrieval telemetry.</p>
+    <dl class="admin-metric-list" id="ragMetrics"></dl>
+    <section class="admin-chart-card">
+      <p id="ragChartState">Waiting for measured private retrieval telemetry.</p>
+      <canvas id="ragMetricsChart" aria-label="Private RAG history" role="img" hidden></canvas>
+    </section>
+          </section>
+
+          <section class="admin-observability-panel" data-admin-panel="infrastructure" hidden aria-labelledby="infrastructureTitle">
+            <p class="eyebrow">Scoped dependencies</p><h2 id="infrastructureTitle">Infrastructure</h2>
+            <p id="infrastructureStatus">Loading dependency status…</p>
+            <dl class="admin-metric-list" id="infrastructureMetrics"></dl>
+            <section class="admin-chart-card"><p id="infrastructureChartState">Waiting for measured DynamoDB telemetry.</p><canvas id="infrastructureMetricsChart" aria-label="DynamoDB history" role="img" hidden></canvas></section>
+          </section>
+
+          <section class="admin-observability-panel" data-admin-panel="logs" hidden aria-labelledby="logsTitle">
+            <p class="eyebrow">Operational logs</p><h2 id="logsTitle">Logs</h2>
+            <p>Not configured. A future scoped, sanitized log view must redact request content and identity data.</p>
+          </section>
+          <section class="admin-observability-panel" data-admin-panel="costs" hidden aria-labelledby="costsTitle">
+            <p class="eyebrow">Cost visibility</p><h2 id="costsTitle">Costs</h2>
+            <p>Not configured. Usage measurements are not cost estimates and billing data can be delayed.</p>
+          </section>
+          <section class="admin-observability-panel" data-admin-panel="alerts" hidden aria-labelledby="alertsTitle">
+            <p class="eyebrow">Alerting</p><h2 id="alertsTitle">Alerts</h2>
+            <p>Not configured. Project-scoped CloudWatch alarms require separate review and deployment approval.</p>
+          </section>
+
+          <section class="permission-card">
+            <p class="eyebrow">Authorization boundary</p>
+            <h2>Monitoring is checked by the server.</h2>
+            <p>Ingestion remains disabled pending a tenant-safe control design.</p>
+          </section>
+        </div>
+      </section>
+    </main>
+  </body>
+</html>

@@ -1,0 +1,300 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: NovaMind AI D3 durable private document indexing worker.
+
+Parameters:
+  DocumentDeletionEnabled:
+    Type: String
+    Default: "false"
+    AllowedValues: ["false", "true"]
+    Description: Enables D5 owner-scoped deletion after cleanup deployment is verified.
+
+  DeploymentApproval:
+    Type: String
+    AllowedValues:
+      - D3-INDEXER-APPROVED
+
+  WorkerActivation:
+    Type: String
+    Default: DISABLED
+    AllowedValues:
+      - DISABLED
+      - ENABLED
+
+  ArtifactBucketName:
+    Type: String
+    Default: ai-agent-novamind-artifacts-357001292388-dev
+
+  ArtifactS3Key:
+    Type: String
+    MinLength: 1
+
+  ArtifactS3ObjectVersion:
+    Type: String
+    MinLength: 1
+
+  DocumentBucketName:
+    Type: String
+    Default: ai-agent-novamind-documents-357001292388-dev
+    AllowedValues:
+      - ai-agent-novamind-documents-357001292388-dev
+
+  DocumentLifecycleTableName:
+    Type: String
+    Default: ai-agent-novamind-documents-dev
+    AllowedValues:
+      - ai-agent-novamind-documents-dev
+
+  KnowledgeBaseId:
+    Type: String
+    Default: SE64L30KB3
+    AllowedValues:
+      - SE64L30KB3
+
+  DataSourceId:
+    Type: String
+    Default: CKLZVJAO92
+    AllowedValues:
+      - CKLZVJAO92
+
+Conditions:
+  IsDeletionActive: !And
+    - !Equals [!Ref DocumentDeletionEnabled, "true"]
+    - !Equals [!Ref WorkerActivation, ENABLED]
+
+  IsApproved: !Equals
+    - !Ref DeploymentApproval
+    - D3-INDEXER-APPROVED
+
+  IsActive: !Equals
+    - !Ref WorkerActivation
+    - ENABLED
+
+Resources:
+  IndexerLogGroup:
+    Type: AWS::Logs::LogGroup
+    Condition: IsApproved
+    Properties:
+      LogGroupName: /aws/lambda/ai-agent-novamind-document-indexer-dev
+      RetentionInDays: 7
+
+  IndexerExecutionRole:
+    Type: AWS::IAM::Role
+    Condition: IsApproved
+    Properties:
+      RoleName: ai-agent-novamind-document-indexer-role-dev
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+
+      Policies:
+        - PolicyName: DurableDocumentIndexing
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: ReadUpdateLifecycle
+                Effect: Allow
+                Action:
+                  - dynamodb:GetItem
+                  - dynamodb:UpdateItem
+                Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${DocumentLifecycleTableName}
+
+              - Sid: QueryPendingIngestion
+                Effect: Allow
+                Action: dynamodb:Query
+                Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${DocumentLifecycleTableName}/index/PendingIngestionIndex
+
+              - Sid: ReadStagingVersions
+                Effect: Allow
+                Action: s3:GetObjectVersion
+                Resource: !Sub arn:${AWS::Partition}:s3:::${DocumentBucketName}/novamind-staging/tenants/*
+
+              - Sid: WriteImmutableSources
+                Effect: Allow
+                Action: s3:PutObject
+                Resource: !Sub arn:${AWS::Partition}:s3:::${DocumentBucketName}/novamind-documents/tenants/*/owners/*/documents/*/immutable/*
+                Condition:
+                  StringEquals:
+                    s3:x-amz-server-side-encryption: AES256
+                    s3:if-none-match: "*"
+
+              - Sid: VerifyImmutableSources
+                Effect: Allow
+                Action:
+                  - s3:GetObject
+                  - s3:GetObjectVersion
+                Resource: !Sub arn:${AWS::Partition}:s3:::${DocumentBucketName}/novamind-documents/tenants/*/owners/*/documents/*/immutable/*
+
+              - Sid: DirectKnowledgeBaseIngestion
+                Effect: Allow
+                Action:
+                  - bedrock:IngestKnowledgeBaseDocuments
+                  - bedrock:GetKnowledgeBaseDocuments
+                  - bedrock:StartIngestionJob
+                Resource: !Sub arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:knowledge-base/${KnowledgeBaseId}
+
+              - !If
+                - IsDeletionActive
+                - Sid: ListDeletionDocumentVersions
+                  Effect: Allow
+                  Action: s3:ListBucketVersions
+                  Resource: !Sub arn:${AWS::Partition}:s3:::${DocumentBucketName}
+                  Condition:
+                    StringLike:
+                      s3:prefix:
+                        - novamind-staging/tenants/*/owners/*/documents/*/
+                        - novamind-documents/tenants/*/owners/*/documents/*/
+                - !Ref AWS::NoValue
+              - !If
+                - IsDeletionActive
+                - Sid: DeleteOnlyDocumentVersions
+                  Effect: Allow
+                  Action: s3:DeleteObjectVersion
+                  Resource:
+                    - !Sub arn:${AWS::Partition}:s3:::${DocumentBucketName}/novamind-staging/tenants/*/owners/*/documents/*/*
+                    - !Sub arn:${AWS::Partition}:s3:::${DocumentBucketName}/novamind-documents/tenants/*/owners/*/documents/*/immutable/*
+                - !Ref AWS::NoValue
+              - !If
+                - IsDeletionActive
+                - Sid: DeleteAndVerifyKnowledgeBaseDocuments
+                  Effect: Allow
+                  Action:
+                    - bedrock:DeleteKnowledgeBaseDocuments
+                    - bedrock:Retrieve
+                  Resource: !Sub arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:knowledge-base/${KnowledgeBaseId}
+                - !Ref AWS::NoValue
+
+              - Sid: WriteIndexerLogs
+                Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !GetAtt IndexerLogGroup.Arn
+
+  IndexerFunction:
+    Type: AWS::Lambda::Function
+    Condition: IsApproved
+    DependsOn: IndexerLogGroup
+    Properties:
+      FunctionName: ai-agent-novamind-document-indexer-dev
+      Description: Durable private document indexing worker
+      Runtime: python3.12
+      Handler: lambda_ingestion_worker.handler
+      Architectures:
+        - x86_64
+      Role: !GetAtt IndexerExecutionRole.Arn
+      MemorySize: 512
+      Timeout: 120
+
+      Code:
+        S3Bucket: !Ref ArtifactBucketName
+        S3Key: !Ref ArtifactS3Key
+        S3ObjectVersion: !Ref ArtifactS3ObjectVersion
+
+      Environment:
+        Variables:
+          NOVAMIND_INGESTION_ENABLED: "true"
+          NOVAMIND_DOCUMENT_DELETION_ENABLED: !If [IsDeletionActive, "true", "false"]
+          NOVAMIND_DURABLE_INGESTION_WORKER_ENABLED: !If
+            - IsActive
+            - "true"
+            - "false"
+          NOVAMIND_INGESTION_WORKER_BATCH_SIZE: "1"
+          NOVAMIND_INGESTION_WORKER_LEASE_SECONDS: "180"
+          NOVAMIND_INGESTION_WORKER_MAX_ATTEMPTS: "10"
+          NOVAMIND_INGESTION_WORKER_RETRY_DELAY_SECONDS: "30"
+          NOVAMIND_INGESTION_WORKER_MIN_REMAINING_MILLIS: "60000"
+          NOVAMIND_DOCUMENT_BUCKET: !Ref DocumentBucketName
+          NOVAMIND_DOCUMENT_LIFECYCLE_TABLE_NAME: !Ref DocumentLifecycleTableName
+          NOVAMIND_AWS_ACCOUNT_ID: !Ref AWS::AccountId
+          NOVAMIND_DOCUMENT_PREFIX: novamind-documents
+          NOVAMIND_KNOWLEDGE_BASE_ID: !Ref KnowledgeBaseId
+          NOVAMIND_KNOWLEDGE_BASE_DATA_SOURCE_ID: !Ref DataSourceId
+          NOVAMIND_MAX_DOCUMENT_BYTES: "3145728"
+          NOVAMIND_S3_SERVER_SIDE_ENCRYPTION: AES256
+
+  IndexerAsyncInvocation:
+    Type: AWS::Lambda::EventInvokeConfig
+    Condition: IsApproved
+    Properties:
+      FunctionName: !Ref IndexerFunction
+      Qualifier: "$LATEST"
+      MaximumRetryAttempts: 0
+      MaximumEventAgeInSeconds: 60
+
+  IndexerScheduleGroup:
+    Type: AWS::Scheduler::ScheduleGroup
+    Condition: IsApproved
+    Properties:
+      Name: ai-agent-novamind-indexing-dev
+
+  SchedulerExecutionRole:
+    Type: AWS::IAM::Role
+    Condition: IsApproved
+    Properties:
+      RoleName: ai-agent-novamind-index-scheduler-role-dev
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: scheduler.amazonaws.com
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+                aws:SourceArn: !GetAtt IndexerScheduleGroup.Arn
+
+      Policies:
+        - PolicyName: InvokeDocumentIndexer
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: lambda:InvokeFunction
+                Resource: !GetAtt IndexerFunction.Arn
+
+  IndexerSchedule:
+    Type: AWS::Scheduler::Schedule
+    Condition: IsApproved
+    DependsOn: IndexerAsyncInvocation
+    Properties:
+      Name: ai-agent-novamind-document-indexer-dev
+      GroupName: !Ref IndexerScheduleGroup
+      ScheduleExpression: rate(1 minute)
+
+      FlexibleTimeWindow:
+        Mode: "OFF"
+
+      State: !If
+        - IsActive
+        - ENABLED
+        - DISABLED
+
+      Target:
+        Arn: !GetAtt IndexerFunction.Arn
+        RoleArn: !GetAtt SchedulerExecutionRole.Arn
+        Input: "{}"
+        RetryPolicy:
+          MaximumRetryAttempts: 0
+          MaximumEventAgeInSeconds: 60
+
+Outputs:
+  IndexerFunctionName:
+    Condition: IsApproved
+    Value: !Ref IndexerFunction
+
+  IndexerFunctionArn:
+    Condition: IsApproved
+    Value: !GetAtt IndexerFunction.Arn
+
+  ScheduleName:
+    Condition: IsApproved
+    Value: !Ref IndexerSchedule
+
+  ActivationStatus:
+    Condition: IsApproved
+    Value: !Ref WorkerActivation

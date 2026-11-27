@@ -1,0 +1,166 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Approval-gated NovaMind AI frontend hosting. Private S3 bucket served
+  exclusively through a CloudFront distribution via OAC SigV4. No custom
+  domain, ACM certificate, or public S3 website endpoint.
+
+Metadata:
+  Phase: Phase5
+  DeploymentStatus: Approval required
+  Scope: S3 frontend bucket, OAC, CloudFront distribution, and bucket policy only
+
+Parameters:
+  DeploymentApproval:
+    Type: String
+    Default: ""
+    AllowedValues: ["", FRONTEND-APPROVED]
+  ProjectPrefix:
+    Type: String
+    Default: ai-agent-novamind
+    AllowedPattern: "^ai-agent-novamind$"
+  Environment:
+    Type: String
+    Default: dev
+    AllowedValues: [dev]
+  FrontendBucketName:
+    Type: String
+    Default: ai-agent-novamind-frontend-357001292388-dev
+    AllowedPattern: "^ai-agent-novamind-frontend-[a-z0-9-]+-dev$"
+    Description: Globally unique private S3 bucket for frontend static assets.
+
+Conditions:
+  IsApproved: !Equals [!Ref DeploymentApproval, FRONTEND-APPROVED]
+
+Resources:
+  FrontendBucket:
+    Type: AWS::S3::Bucket
+    Condition: IsApproved
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: !Ref FrontendBucketName
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectPrefix
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: Application
+          Value: NovaMind AI
+        - Key: ManagedBy
+          Value: CloudFormation
+        - Key: Phase
+          Value: Phase5
+        - Key: Purpose
+          Value: private-frontend-hosting
+
+  FrontendOriginAccessControl:
+    Type: AWS::CloudFront::OriginAccessControl
+    Condition: IsApproved
+    Properties:
+      OriginAccessControlConfig:
+        Name: !Sub ${ProjectPrefix}-oac-${Environment}
+        Description: SigV4 OAC for NovaMind AI frontend S3 origin.
+        OriginAccessControlOriginType: s3
+        SigningBehavior: always
+        SigningProtocol: sigv4
+
+  FrontendDistribution:
+    Type: AWS::CloudFront::Distribution
+    Condition: IsApproved
+    Properties:
+      DistributionConfig:
+        Enabled: true
+        Comment: !Sub ${ProjectPrefix}-frontend-${Environment}
+        DefaultRootObject: index.html
+        PriceClass: PriceClass_100
+        HttpVersion: http2
+        IPV6Enabled: true
+        Origins:
+          - Id: S3FrontendOrigin
+            DomainName: !GetAtt FrontendBucket.RegionalDomainName
+            OriginAccessControlId: !GetAtt FrontendOriginAccessControl.Id
+            S3OriginConfig:
+              OriginAccessIdentity: ""
+        DefaultCacheBehavior:
+          TargetOriginId: S3FrontendOrigin
+          ViewerProtocolPolicy: redirect-to-https
+          AllowedMethods: [GET, HEAD]
+          CachedMethods: [GET, HEAD]
+          Compress: true
+          CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6
+        CustomErrorResponses:
+          - ErrorCode: 403
+            ResponseCode: 200
+            ResponsePagePath: /index.html
+            ErrorCachingMinTTL: 0
+          - ErrorCode: 404
+            ResponseCode: 200
+            ResponsePagePath: /index.html
+            ErrorCachingMinTTL: 0
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectPrefix
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: Application
+          Value: NovaMind AI
+        - Key: ManagedBy
+          Value: CloudFormation
+        - Key: Phase
+          Value: Phase5
+        - Key: Purpose
+          Value: private-frontend-hosting
+
+  FrontendBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Condition: IsApproved
+    Properties:
+      Bucket: !Ref FrontendBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: AllowCloudFrontServicePrincipalReadOnly
+            Effect: Allow
+            Principal:
+              Service: cloudfront.amazonaws.com
+            Action: s3:GetObject
+            Resource: !Sub ${FrontendBucket.Arn}/*
+            Condition:
+              StringEquals:
+                AWS:SourceArn: !Sub arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:distribution/${FrontendDistribution}
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: "*"
+            Action: s3:*
+            Resource:
+              - !GetAtt FrontendBucket.Arn
+              - !Sub ${FrontendBucket.Arn}/*
+            Condition:
+              Bool:
+                aws:SecureTransport: "false"
+
+Outputs:
+  FrontendBucketName:
+    Condition: IsApproved
+    Value: !Ref FrontendBucket
+  CloudFrontDistributionId:
+    Condition: IsApproved
+    Value: !Ref FrontendDistribution
+  FrontendDomainName:
+    Condition: IsApproved
+    Value: !GetAtt FrontendDistribution.DomainName
+  FrontendUrl:
+    Condition: IsApproved
+    Value: !Sub https://${FrontendDistribution.DomainName}
